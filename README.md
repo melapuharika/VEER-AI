@@ -4,11 +4,11 @@
 
 > **Safety Boundary:** VEER AI is **not** an autonomous diagnostic system, does **not** replace licensed medical professionals, does **not** prescribe medication, and does **not** fabricate medical information.
 >
-> **Current Phase:** **Phase 1 — Engineering Foundation.** Clinical document uploads, historical health timelines, and live Nebius + NVIDIA AI inference are intentionally deferred to subsequent phases.
+> **Current Phase:** **Phase 2 — Complete Frontend Experience & Design System.** Built on the Phase 1 foundation (`main` at `1ba3a08`). Clinical document uploads, OCR, and live Nebius + NVIDIA AI inference remain deferred to later phases.
 
 ## Technology Stack
 
-- **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, React Router v7
+- **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, React Router v7, `lucide-react`, `@axe-core/playwright`
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, Argon2id (`argon2-cffi`), `structlog`
 - **Database:** PostgreSQL 16 (`psycopg` v3 driver)
 - **Infrastructure:** Docker, Docker Compose, unprivileged Nginx reverse proxy, GitHub Actions CI

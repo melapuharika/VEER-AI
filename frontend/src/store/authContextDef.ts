@@ -6,6 +6,8 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 export interface AuthContextValue {
   user: User | null;
   status: AuthStatus;
+  sessionExpired: boolean;
+  clearSessionExpired: () => void;
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   logout: () => Promise<void>;

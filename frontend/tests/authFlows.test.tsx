@@ -5,8 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { GuestRoute, ProtectedRoute } from '../src/components/RouteGuards';
-import { AppLayout } from '../src/layouts/AppLayout';
+import { ToastProvider } from '../src/components/ui/Toast';
 import { AuthLayout } from '../src/layouts/AuthLayout';
+import { PublicLayout } from '../src/layouts/PublicLayout';
+import { WorkspaceLayout } from '../src/layouts/WorkspaceLayout';
 import { DashboardPage } from '../src/pages/DashboardPage';
 import { LandingPage } from '../src/pages/LandingPage';
 import { LoginPage } from '../src/pages/LoginPage';
@@ -23,62 +25,64 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function renderWithRoutes(initialEntry = '/') {
   return render(
-    <AuthProvider>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <AppLayout>
-                <LandingPage />
-              </AppLayout>
-            }
-          />
-          <Route
-            path="/login"
-            element={
-              <AuthLayout>
-                <GuestRoute>
-                  <LoginPage />
-                </GuestRoute>
-              </AuthLayout>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <AuthLayout>
-                <GuestRoute>
-                  <RegisterPage />
-                </GuestRoute>
-              </AuthLayout>
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <AppLayout>
+    <ToastProvider>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <PublicLayout fullBleed>
+                  <LandingPage />
+                </PublicLayout>
+              }
+            />
+            <Route
+              path="/login"
+              element={
+                <AuthLayout>
+                  <GuestRoute>
+                    <LoginPage />
+                  </GuestRoute>
+                </AuthLayout>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <AuthLayout>
+                  <GuestRoute>
+                    <RegisterPage />
+                  </GuestRoute>
+                </AuthLayout>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
                 <ProtectedRoute>
-                  <DashboardPage />
+                  <WorkspaceLayout>
+                    <DashboardPage />
+                  </WorkspaceLayout>
                 </ProtectedRoute>
-              </AppLayout>
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <AppLayout>
-                <NotFoundPage />
-              </AppLayout>
-            }
-          />
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>,
+              }
+            />
+            <Route
+              path="*"
+              element={
+                <PublicLayout>
+                  <NotFoundPage />
+                </PublicLayout>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </ToastProvider>,
   );
 }
 
-describe('VEER AI frontend foundation', () => {
+describe('VEER AI auth and routing regression tests', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -106,7 +110,11 @@ describe('VEER AI frontend foundation', () => {
 
     renderWithRoutes('/');
 
-    expect(screen.getByRole('heading', { name: /secure foundations/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /transforming healthcare information into intelligent insights/i,
+      }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/medical information disclaimer/i)).toBeInTheDocument();
     expect(await screen.findByText(/API v0.1.0 online/i)).toBeInTheDocument();
   });
@@ -139,7 +147,13 @@ describe('VEER AI frontend foundation', () => {
       }
       if (url.endsWith('/auth/login')) {
         return jsonResponse(
-          { error: { code: 'invalid_credentials', message: 'Invalid email or password.', request_id: 'r1' } },
+          {
+            error: {
+              code: 'invalid_credentials',
+              message: 'Invalid email or password.',
+              request_id: 'r1',
+            },
+          },
           401,
         );
       }
@@ -161,6 +175,47 @@ describe('VEER AI frontend foundation', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     expect(await screen.findByText(/invalid email or password/i)).toBeInTheDocument();
+  });
+
+  it('handles CSRF failure error guidance on login', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return jsonResponse(
+          { error: { code: 'unauthorized', message: 'Auth required', request_id: null } },
+          401,
+        );
+      }
+      if (url.endsWith('/auth/csrf')) {
+        return jsonResponse({ csrf_token: 'nonce123456789012.sig' });
+      }
+      if (url.endsWith('/auth/login')) {
+        return jsonResponse(
+          {
+            error: {
+              code: 'csrf_failed',
+              message: 'CSRF token mismatch.',
+              request_id: 'r2',
+            },
+          },
+          403,
+        );
+      }
+      return jsonResponse({}, 404);
+    });
+
+    renderWithRoutes('/login');
+    await screen.findByRole('heading', { name: /sign in to veer ai/i });
+
+    await user.type(screen.getByLabelText(/email address/i), 'patient@example.com');
+    await user.type(
+      screen.getByLabelText(/^password/i, { selector: 'input' }),
+      'ValidPass!2026',
+    );
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    expect(await screen.findByText(/refresh the page and try again/i)).toBeInTheDocument();
   });
 
   it('validates registration form password match and required acknowledgements', async () => {
@@ -229,6 +284,7 @@ describe('VEER AI frontend foundation', () => {
       expect(screen.getByRole('heading', { name: /welcome, verified member/i })).toBeInTheDocument();
     });
     expect(await screen.findByText(/Non-Diagnostic AI Disclaimer/i)).toBeInTheDocument();
+    expect(screen.getByText(/activity feed endpoint not yet exposed/i)).toBeInTheDocument();
   });
 
   it('renders 404 page for unknown routes', async () => {

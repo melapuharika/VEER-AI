@@ -107,3 +107,9 @@ jobs:
 
       - name: npm dependency audit (high+)
         run: npm audit --audit-level=high
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E, responsive, and WCAG 2.2 AA scans
+        run: npm run test:e2e
