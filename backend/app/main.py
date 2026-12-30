@@ -14,7 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.constants import API_V1_PREFIX, CSRF_HEADER_NAME, REQUEST_ID_HEADER_NAME
 from app.core.error_handlers import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.rate_limit import InMemorySlidingWindowRateLimiter, RateLimiter
+from app.core.rate_limit import RateLimiter, build_rate_limiter
 from app.database.session import build_engine, build_session_factory
 from app.middleware.access_log import AccessLogMiddleware
 from app.middleware.request_id import RequestIDMiddleware
@@ -43,7 +43,7 @@ def create_app(
     engine = build_engine(resolved_settings)
     session_factory = build_session_factory(engine)
     password_service = PasswordService(resolved_settings)
-    resolved_limiter = rate_limiter or InMemorySlidingWindowRateLimiter()
+    resolved_limiter = rate_limiter or build_rate_limiter(resolved_settings)
     resolved_ai_provider = ai_provider or DisabledAIProvider()
     resolved_email_sender = email_sender or UnconfiguredEmailSender()
 

@@ -98,6 +98,10 @@ class Settings(BaseSettings):
 
     # Rate limiting
     rate_limit_enabled: bool = True
+    rate_limit_backend: Literal["memory", "redis"] = "memory"
+    redis_url: str | None = Field(default=None, repr=False)
+    redis_key_prefix: str = Field(default="veer:rl", min_length=1, max_length=64)
+    rate_limit_fallback_to_memory: bool = True
     rate_limit_auth_register_per_minute: int = Field(default=5, ge=1, le=1000)
     rate_limit_auth_login_per_minute: int = Field(default=10, ge=1, le=1000)
     rate_limit_auth_csrf_per_minute: int = Field(default=60, ge=1, le=5000)
@@ -189,6 +193,12 @@ class Settings(BaseSettings):
 
         if self.session_secret_key == self.csrf_secret_key:
             raise ValueError("SESSION_SECRET_KEY and CSRF_SECRET_KEY must be distinct.")
+
+        if self.rate_limit_backend == "redis":
+            if not self.redis_url:
+                raise ValueError("REDIS_URL is required when RATE_LIMIT_BACKEND=redis.")
+            if not self.redis_url.startswith(("redis://", "rediss://")):
+                raise ValueError("REDIS_URL must start with redis:// or rediss://.")
 
         if self.environment == "production":
             if self.debug:
