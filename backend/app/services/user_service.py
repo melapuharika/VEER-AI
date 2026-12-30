@@ -94,6 +94,24 @@ class UserService:
     def list_consents(self, current_user: User) -> list[ConsentRecord]:
         return self._consents.list_for_user(current_user.id)
 
+    def list_consent_history(
+        self,
+        current_user: User,
+        *,
+        consent_type: str | None = None,
+        granted: bool | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[ConsentRecord], int]:
+        offset = (page - 1) * page_size
+        return self._consents.list_history_for_user(
+            current_user.id,
+            consent_type=consent_type,
+            granted=granted,
+            offset=offset,
+            limit=page_size,
+        )
+
     def list_activity(
         self,
         current_user: User,

@@ -10,7 +10,12 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.schemas.activity import ActivityEventResponse, ActivityListResponse
-from app.schemas.consent import ConsentCreateRequest, ConsentResponse
+from app.schemas.consent import (
+    ConsentCreateRequest,
+    ConsentHistoryResponse,
+    ConsentResponse,
+    ConsentType,
+)
 from app.schemas.preferences import UserPreferencesResponse, UserPreferencesUpdateRequest
 from app.schemas.user import UserProfileUpdateRequest, UserResponse
 from app.security.dependencies import (
@@ -71,6 +76,36 @@ def list_my_consents(
 ) -> list[ConsentResponse]:
     records = UserService(db).list_consents(current_user)
     return [ConsentResponse.model_validate(record) for record in records]
+
+
+@router.get(
+    "/me/consents/history",
+    response_model=ConsentHistoryResponse,
+    summary="List paginated and filterable immutable consent history",
+)
+def list_my_consent_history(
+    consent_type: ConsentType | None = Query(default=None),
+    granted: bool | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ConsentHistoryResponse:
+    records, total = UserService(db).list_consent_history(
+        current_user,
+        consent_type=consent_type,
+        granted=granted,
+        page=page,
+        page_size=page_size,
+    )
+    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    return ConsentHistoryResponse(
+        items=[ConsentResponse.model_validate(record) for record in records],
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
 
 
 @router.post(
