@@ -4,17 +4,24 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from app.core.constants import AUDIT_USER_CONSENT_RECORDED, AUDIT_USER_PROFILE_UPDATED
+from app.core.constants import (
+    AUDIT_USER_CONSENT_RECORDED,
+    AUDIT_USER_PREFERENCES_UPDATED,
+    AUDIT_USER_PROFILE_UPDATED,
+)
 from app.core.exceptions import AppError, NotFoundError
 from app.database.base import utc_now
 from app.models.audit import AuditEvent
 from app.models.consent import ConsentRecord
+from app.models.preference import UserPreference
 from app.models.profile import UserProfile
 from app.models.user import User
 from app.repositories.audit_repo import AuditRepository
 from app.repositories.consent_repo import ConsentRepository
+from app.repositories.preference_repo import PreferenceRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.consent import ConsentCreateRequest
+from app.schemas.preferences import UserPreferencesUpdateRequest
 from app.schemas.user import UserProfileUpdateRequest
 from app.services.audit_service import AuditService
 
@@ -23,6 +30,7 @@ class UserService:
     def __init__(self, db: Session) -> None:
         self._db = db
         self._users = UserRepository(db)
+        self._preferences = PreferenceRepository(db)
         self._consents = ConsentRepository(db)
         self._audit_repo = AuditRepository(db)
         self._audit = AuditService(db)
@@ -103,6 +111,48 @@ class UserService:
             offset=offset,
             limit=page_size,
         )
+
+    def get_preferences(self, current_user: User) -> UserPreference:
+        prefs, created = self._preferences.get_or_create_defaults(current_user.id)
+        if created:
+            self._db.commit()
+            self._db.refresh(prefs)
+        return prefs
+
+    def update_preferences(
+        self,
+        *,
+        current_user: User,
+        payload: UserPreferencesUpdateRequest,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> UserPreference:
+        prefs, created = self._preferences.get_or_create_defaults(current_user.id)
+        updated_fields: list[str] = []
+        for field_name in payload.model_fields_set:
+            value = getattr(payload, field_name)
+            if value is not None and getattr(prefs, field_name) != value:
+                setattr(prefs, field_name, value)
+                updated_fields.append(field_name)
+
+        if updated_fields:
+            self._audit.record(
+                event_type=AUDIT_USER_PREFERENCES_UPDATED,
+                outcome="success",
+                user_id=current_user.id,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={"updated_fields": updated_fields},
+            )
+            self._db.commit()
+            self._db.refresh(prefs)
+        elif created:
+            self._db.commit()
+            self._db.refresh(prefs)
+
+        return prefs
 
     def record_consent(
         self,

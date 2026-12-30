@@ -13,6 +13,7 @@ from app.database.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyM
 if TYPE_CHECKING:
     from app.models.audit import AuditEvent
     from app.models.consent import ConsentRecord
+    from app.models.preference import UserPreference
     from app.models.profile import UserProfile
     from app.models.session import UserSession
 
@@ -35,6 +36,12 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     profile: Mapped[UserProfile | None] = relationship(
+        back_populates="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    preferences: Mapped[UserPreference | None] = relationship(
         back_populates="user",
         uselist=False,
         cascade="all, delete-orphan",

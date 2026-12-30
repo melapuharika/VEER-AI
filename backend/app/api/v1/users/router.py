@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.schemas.activity import ActivityEventResponse, ActivityListResponse
 from app.schemas.consent import ConsentCreateRequest, ConsentResponse
+from app.schemas.preferences import UserPreferencesResponse, UserPreferencesUpdateRequest
 from app.schemas.user import UserProfileUpdateRequest, UserResponse
 from app.security.dependencies import (
     RequestContext,
@@ -134,3 +135,38 @@ def list_my_activity(
         page_size=page_size,
         total_pages=total_pages,
     )
+
+
+@router.get(
+    "/me/preferences",
+    response_model=UserPreferencesResponse,
+    summary="Get authenticated user's persistent workspace preferences",
+)
+def get_my_preferences(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserPreferencesResponse:
+    prefs = UserService(db).get_preferences(current_user)
+    return UserPreferencesResponse.model_validate(prefs)
+
+
+@router.patch(
+    "/me/preferences",
+    response_model=UserPreferencesResponse,
+    summary="Update authenticated user's persistent workspace preferences",
+    dependencies=[Depends(require_csrf_for_session)],
+)
+def update_my_preferences(
+    payload: UserPreferencesUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    ctx: RequestContext = Depends(get_request_context),
+) -> UserPreferencesResponse:
+    prefs = UserService(db).update_preferences(
+        current_user=current_user,
+        payload=payload,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return UserPreferencesResponse.model_validate(prefs)

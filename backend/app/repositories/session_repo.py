@@ -87,7 +87,11 @@ class SessionRepository:
         stmt = (
             select(UserSession)
             .where(*filters)
-            .order_by(UserSession.last_seen_at.desc(), UserSession.created_at.desc())
+            .order_by(
+                UserSession.last_seen_at.desc(),
+                UserSession.created_at.desc(),
+                UserSession.id.desc(),
+            )
             .offset(offset)
             .limit(limit)
         )

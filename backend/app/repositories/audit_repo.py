@@ -63,7 +63,11 @@ class AuditRepository:
         stmt = (
             select(AuditEvent)
             .where(*filters)
-            .order_by(AuditEvent.occurred_at.desc(), AuditEvent.created_at.desc())
+            .order_by(
+                AuditEvent.occurred_at.desc(),
+                AuditEvent.created_at.desc(),
+                AuditEvent.id.desc(),
+            )
             .offset(offset)
             .limit(limit)
         )

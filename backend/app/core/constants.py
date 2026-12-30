@@ -14,6 +14,9 @@ ALLOWED_CONSENT_TYPES = (
     "ai_disclaimer",
 )
 ALLOWED_AUDIT_OUTCOMES = ("success", "failure", "denied")
+ALLOWED_DATE_FORMATS = ("YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY")
+ALLOWED_THEMES = ("system", "light", "dark")
+ALLOWED_READING_DENSITIES = ("comfortable", "compact")
 
 CURRENT_POLICY_VERSION = "1.0.0"
 
@@ -27,6 +30,7 @@ AUDIT_AUTH_SESSION_INVALID = "auth.session.invalid"
 AUDIT_AUTH_CSRF_FAILED = "auth.csrf.failed"
 AUDIT_AUTH_RATE_LIMITED = "auth.rate_limited"
 AUDIT_USER_PROFILE_UPDATED = "user.profile.updated"
+AUDIT_USER_PREFERENCES_UPDATED = "user.preferences.updated"
 AUDIT_USER_CONSENT_RECORDED = "user.consent.recorded"
 AUDIT_AUTHZ_DENIED = "authz.denied"
 
