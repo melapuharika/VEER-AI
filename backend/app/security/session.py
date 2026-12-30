@@ -32,6 +32,11 @@ def hash_csrf_token(settings: Settings, raw_token: str) -> str:
     return keyed_sha256_hex(settings.csrf_secret_key, raw_token, domain="veer-csrf-db")
 
 
+def hash_verification_token(settings: Settings, raw_token: str, *, purpose: str) -> str:
+    """Compute a domain-separated keyed digest for single-use verification/reset tokens."""
+    return keyed_sha256_hex(settings.session_secret_key, raw_token, domain=f"veer-tok-{purpose}")
+
+
 def hash_ip_address(settings: Settings, ip_address: str | None) -> str | None:
     """Privacy-preserving keyed digest of a client IP address for audit correlation."""
     if not ip_address:

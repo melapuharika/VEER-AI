@@ -21,6 +21,7 @@ from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.security.password import PasswordService
 from app.services.ai_provider import AIProvider, DisabledAIProvider
+from app.services.email_service import EmailSender, UnconfiguredEmailSender
 
 logger = get_logger(__name__)
 
@@ -30,6 +31,7 @@ def create_app(
     *,
     rate_limiter: RateLimiter | None = None,
     ai_provider: AIProvider | None = None,
+    email_sender: EmailSender | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI application instance."""
     resolved_settings = settings or get_settings()
@@ -43,6 +45,7 @@ def create_app(
     password_service = PasswordService(resolved_settings)
     resolved_limiter = rate_limiter or InMemorySlidingWindowRateLimiter()
     resolved_ai_provider = ai_provider or DisabledAIProvider()
+    resolved_email_sender = email_sender or UnconfiguredEmailSender()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -81,6 +84,7 @@ def create_app(
     app.state.password_service = password_service
     app.state.rate_limiter = resolved_limiter
     app.state.ai_provider = resolved_ai_provider
+    app.state.email_sender = resolved_email_sender
 
     # Middleware runs LIFO (last added wraps outermost).
     # Order from outermost to innermost:

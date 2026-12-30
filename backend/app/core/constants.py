@@ -29,6 +29,11 @@ AUDIT_AUTH_SESSIONS_REVOKED_OTHERS = "auth.sessions.revoked_others"
 AUDIT_AUTH_SESSION_INVALID = "auth.session.invalid"
 AUDIT_AUTH_CSRF_FAILED = "auth.csrf.failed"
 AUDIT_AUTH_RATE_LIMITED = "auth.rate_limited"
+AUDIT_AUTH_PASSWORD_CHANGED = "auth.password.changed"  # noqa: S105
+AUDIT_AUTH_PASSWORD_RESET_REQUESTED = "auth.password.reset_requested"  # noqa: S105
+AUDIT_AUTH_PASSWORD_RESET_COMPLETED = "auth.password.reset_completed"  # noqa: S105
+AUDIT_AUTH_EMAIL_VERIFY_REQUESTED = "auth.email.verification_requested"
+AUDIT_AUTH_EMAIL_VERIFIED = "auth.email.verified"
 AUDIT_USER_PROFILE_UPDATED = "user.profile.updated"
 AUDIT_USER_PREFERENCES_UPDATED = "user.preferences.updated"
 AUDIT_USER_CONSENT_RECORDED = "user.consent.recorded"
@@ -52,6 +57,8 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "revoked_count",
         "revoked_current",
         "target_session_id",
+        "email_delivered",
+        "email_provider",
     }
 )
 

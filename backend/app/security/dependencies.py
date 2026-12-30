@@ -30,6 +30,7 @@ from app.security.password import PasswordService
 from app.security.session import hash_ip_address, sanitize_user_agent
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.email_service import EmailSender
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,11 @@ def get_password_service(request: Request) -> PasswordService:
 def get_rate_limiter(request: Request) -> RateLimiter:
     limiter: RateLimiter = request.app.state.rate_limiter
     return limiter
+
+
+def get_email_sender(request: Request) -> EmailSender:
+    sender: EmailSender = request.app.state.email_sender
+    return sender
 
 
 def get_client_ip(request: Request, settings: Settings) -> str | None:

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from app.models.preference import UserPreference
     from app.models.profile import UserProfile
     from app.models.session import UserSession
+    from app.models.verification_token import VerificationToken
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -59,5 +60,10 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     audit_events: Mapped[list[AuditEvent]] = relationship(
         back_populates="user",
+        passive_deletes=True,
+    )
+    verification_tokens: Mapped[list[VerificationToken]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
         passive_deletes=True,
     )

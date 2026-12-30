@@ -15,12 +15,17 @@ from app.models.session import UserSession
 from app.models.user import User
 from app.schemas.auth import (
     AuthSessionResponse,
+    ChangePasswordRequest,
     CSRFTokenResponse,
+    EmailVerificationRequestResponse,
     LoginRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     RegisterRequest,
     RevokeSessionsResponse,
     SessionListResponse,
     SessionSummaryResponse,
+    TokenConfirmRequest,
 )
 from app.schemas.common import MessageResponse
 from app.schemas.user import UserResponse
@@ -39,6 +44,7 @@ from app.security.dependencies import (
     get_auth_service,
     get_current_session,
     get_current_user,
+    get_email_sender,
     get_request_context,
     require_csrf_for_session,
 )
@@ -49,6 +55,7 @@ from app.security.session import (
 )
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.email_service import EmailSender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -338,3 +345,184 @@ def revoke_session(
         clear_csrf_cookie(response, settings)
         return MessageResponse(message="Current session revoked and cookies cleared.")
     return MessageResponse(message="Session revoked successfully.")
+
+
+@router.post(
+    "/change-password",
+    response_model=RevokeSessionsResponse,
+    summary="Change authenticated user's password and revoke other active sessions",
+    dependencies=[
+        Depends(
+            check_rate_limit(
+                bucket_name="auth_change_password",
+                limit_getter=lambda s: s.rate_limit_auth_password_change_per_minute,
+            )
+        )
+    ],
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_session: UserSession = Depends(require_csrf_for_session),
+    auth_service: AuthService = Depends(get_auth_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> RevokeSessionsResponse:
+    revoked_count = auth_service.change_password(
+        current_session=current_session,
+        current_password=payload.current_password,
+        new_password=payload.new_password,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return RevokeSessionsResponse(
+        revoked_count=revoked_count,
+        message="Password updated. Other active sessions were revoked.",
+    )
+
+
+@router.post(
+    "/email/verification/request",
+    response_model=EmailVerificationRequestResponse,
+    summary="Request an email verification token (truthfully reports delivery status)",
+    dependencies=[
+        Depends(
+            check_rate_limit(
+                bucket_name="auth_email_verify_req",
+                limit_getter=lambda s: s.rate_limit_auth_email_verify_per_minute,
+            )
+        )
+    ],
+)
+def request_email_verification(
+    current_user: User = Depends(get_current_user),
+    _csrf_session: UserSession = Depends(require_csrf_for_session),
+    auth_service: AuthService = Depends(get_auth_service),
+    email_sender: EmailSender = Depends(get_email_sender),
+    ctx: RequestContext = Depends(get_request_context),
+) -> EmailVerificationRequestResponse:
+    already_verified, delivery = auth_service.request_email_verification(
+        user=current_user,
+        email_sender=email_sender,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    if already_verified or delivery is None:
+        return EmailVerificationRequestResponse(
+            already_verified=True,
+            delivered=False,
+            provider="none",
+            message="Email address is already verified.",
+        )
+    msg = (
+        "Verification instructions dispatched."
+        if delivery.delivered
+        else "Verification token generated, but email delivery is not configured on this server."
+    )
+    return EmailVerificationRequestResponse(
+        already_verified=False,
+        delivered=delivery.delivered,
+        provider=delivery.provider,
+        message=msg,
+    )
+
+
+@router.post(
+    "/email/verification/confirm",
+    response_model=MessageResponse,
+    summary="Confirm email ownership with a single-use verification token",
+    dependencies=[
+        Depends(
+            check_rate_limit(
+                bucket_name="auth_email_verify_confirm",
+                limit_getter=lambda s: s.rate_limit_auth_email_verify_per_minute,
+            )
+        )
+    ],
+)
+def confirm_email_verification(
+    payload: TokenConfirmRequest,
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+    auth_service: AuthService = Depends(get_auth_service),
+    audit: AuditService = Depends(get_audit_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    _verify_pre_auth_csrf(request, settings, audit, ctx)
+    auth_service.confirm_email_verification(
+        raw_token=payload.token,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return MessageResponse(message="Email verified successfully.")
+
+
+@router.post(
+    "/password/reset/request",
+    response_model=MessageResponse,
+    summary="Request a password reset (generic anti-enumeration response)",
+    dependencies=[
+        Depends(
+            check_rate_limit(
+                bucket_name="auth_password_reset_req",
+                limit_getter=lambda s: s.rate_limit_auth_password_reset_per_minute,
+            )
+        )
+    ],
+)
+def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+    settings: Settings = Depends(get_app_settings),
+    auth_service: AuthService = Depends(get_auth_service),
+    email_sender: EmailSender = Depends(get_email_sender),
+    audit: AuditService = Depends(get_audit_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    _verify_pre_auth_csrf(request, settings, audit, ctx)
+    auth_service.request_password_reset(
+        email=str(payload.email),
+        email_sender=email_sender,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return MessageResponse(
+        message="If an active account matches that email, reset instructions have been processed."
+    )
+
+
+@router.post(
+    "/password/reset/confirm",
+    response_model=MessageResponse,
+    summary="Reset password with a single-use token and revoke all sessions",
+    dependencies=[
+        Depends(
+            check_rate_limit(
+                bucket_name="auth_password_reset_confirm",
+                limit_getter=lambda s: s.rate_limit_auth_password_reset_per_minute,
+            )
+        )
+    ],
+)
+def confirm_password_reset(
+    payload: PasswordResetConfirmRequest,
+    request: Request,
+    response: Response,
+    settings: Settings = Depends(get_app_settings),
+    auth_service: AuthService = Depends(get_auth_service),
+    audit: AuditService = Depends(get_audit_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    _verify_pre_auth_csrf(request, settings, audit, ctx)
+    auth_service.confirm_password_reset(
+        raw_token=payload.token,
+        new_password=payload.new_password,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    clear_session_cookie(response, settings)
+    clear_csrf_cookie(response, settings)
+    return MessageResponse(message="Password reset successfully. Please sign in again.")

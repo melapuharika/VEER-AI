@@ -6,6 +6,7 @@ from app.models.preference import UserPreference
 from app.models.profile import UserProfile
 from app.models.session import UserSession
 from app.models.user import User
+from app.models.verification_token import VerificationToken
 
 __all__ = [
     "AuditEvent",
@@ -14,4 +15,5 @@ __all__ = [
     "UserPreference",
     "UserProfile",
     "UserSession",
+    "VerificationToken",
 ]

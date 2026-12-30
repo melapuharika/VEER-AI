@@ -102,6 +102,15 @@ class Settings(BaseSettings):
     rate_limit_auth_login_per_minute: int = Field(default=10, ge=1, le=1000)
     rate_limit_auth_csrf_per_minute: int = Field(default=60, ge=1, le=5000)
     rate_limit_auth_logout_per_minute: int = Field(default=20, ge=1, le=1000)
+    rate_limit_auth_password_change_per_minute: int = Field(default=5, ge=1, le=100)
+    rate_limit_auth_email_verify_per_minute: int = Field(default=5, ge=1, le=100)
+    rate_limit_auth_password_reset_per_minute: int = Field(default=5, ge=1, le=100)
+
+    # Credential lifecycle & email delivery boundary
+    email_provider: Literal["disabled"] = "disabled"
+    email_verify_ttl_seconds: int = Field(default=86_400, ge=300, le=604_800)
+    password_reset_ttl_seconds: int = Field(default=3_600, ge=300, le=86_400)
+    frontend_base_url: str = "http://localhost:5173"
 
     # Password hashing (Argon2id)
     argon2_time_cost: int = Field(default=3, ge=1, le=10)
