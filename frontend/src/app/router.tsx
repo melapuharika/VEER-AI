@@ -5,10 +5,8 @@ import { LoadingState } from '../components/ui/LoadingState';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { PublicLayout } from '../layouts/PublicLayout';
 import { WorkspaceLayout } from '../layouts/WorkspaceLayout';
+import { LandingPage } from '../pages/LandingPage';
 
-const LandingPage = lazy(() =>
-  import('../pages/LandingPage').then((m) => ({ default: m.LandingPage })),
-);
 const AboutPage = lazy(() =>
   import('../pages/AboutPage').then((m) => ({ default: m.AboutPage })),
 );
@@ -59,7 +57,11 @@ function withSuspense(node: ReactNode) {
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <PublicLayout fullBleed>{withSuspense(<LandingPage />)}</PublicLayout>,
+    element: (
+      <PublicLayout fullBleed>
+        <LandingPage />
+      </PublicLayout>
+    ),
   },
   {
     path: '/about',

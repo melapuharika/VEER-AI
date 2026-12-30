@@ -6,10 +6,19 @@ export interface EmptyStateProps {
   title: string;
   description: string;
   action?: ReactNode;
+  headingLevel?: 'h2' | 'h3';
   className?: string;
 }
 
-export function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  headingLevel = 'h3',
+  className,
+}: EmptyStateProps) {
+  const Heading = headingLevel;
   return (
     <div
       className={cn(
@@ -26,7 +35,7 @@ export function EmptyState({ icon, title, description, action, className }: Empt
         </div>
       )}
       <div className="max-w-md space-y-1">
-        <h3 className="text-base font-semibold text-[var(--color-text-primary)]">{title}</h3>
+        <Heading className="text-base font-semibold text-[var(--color-text-primary)]">{title}</Heading>
         <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">{description}</p>
       </div>
       {action && <div className="pt-1">{action}</div>}

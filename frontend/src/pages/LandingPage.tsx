@@ -141,8 +141,11 @@ export function LandingPage() {
       <section className="hero-surface border-b border-[var(--color-border)]">
         <div className="mx-auto grid max-w-[var(--container-xl)] items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
           <div className="space-y-6 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex min-h-6 flex-wrap items-center gap-2.5">
               <Badge variant="navy">Phase 2 Frontend Experience</Badge>
+              {health.kind === 'idle' && (
+                <Badge variant="neutral">Checking API...</Badge>
+              )}
               {health.kind === 'online' && (
                 <Badge variant="success" dot>
                   API v{health.data.version} online

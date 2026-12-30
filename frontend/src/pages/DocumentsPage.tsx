@@ -57,6 +57,7 @@ export function DocumentsPage() {
 
       <Card>
         <EmptyState
+          headingLevel="h2"
           icon={<FileText className="h-6 w-6" />}
           title="No medical documents stored"
           description="This workspace intentionally contains zero uploaded files or sample clinical records. Document ingestion requires Phase 4+ encrypted storage, privacy review, and backend processing pipelines."

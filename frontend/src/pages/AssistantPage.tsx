@@ -88,6 +88,7 @@ export function AssistantPage() {
         <div className="min-h-72 max-h-[28rem] overflow-y-auto p-5">
           {messages.length === 0 ? (
             <EmptyState
+              headingLevel="h2"
               icon={<Sparkles className="h-6 w-6" />}
               title="AI assistant is not yet available"
               description="Once an approved backend AI provider (planned Nebius Token Factory + NVIDIA open-source model integration) is connected and audited, verified source context and AI-generated explanations will appear clearly separated here."
