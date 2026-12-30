@@ -21,6 +21,8 @@ CURRENT_POLICY_VERSION = "1.0.0"
 AUDIT_AUTH_REGISTER = "auth.register"
 AUDIT_AUTH_LOGIN = "auth.login"
 AUDIT_AUTH_LOGOUT = "auth.logout"
+AUDIT_AUTH_SESSION_REVOKED = "auth.session.revoked"
+AUDIT_AUTH_SESSIONS_REVOKED_OTHERS = "auth.sessions.revoked_others"
 AUDIT_AUTH_SESSION_INVALID = "auth.session.invalid"
 AUDIT_AUTH_CSRF_FAILED = "auth.csrf.failed"
 AUDIT_AUTH_RATE_LIMITED = "auth.rate_limited"
@@ -43,6 +45,9 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "rehashed",
         "role",
         "limiter_key",
+        "revoked_count",
+        "revoked_current",
+        "target_session_id",
     }
 )
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -70,3 +71,34 @@ class AuthSessionResponse(BaseModel):
     user: UserResponse
     csrf_token: str
     session_expires_at: datetime
+
+
+class SessionSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    is_current: bool
+    user_agent: str | None = None
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+    idle_expires_at: datetime
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+
+
+class SessionListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SessionSummaryResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class RevokeSessionsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revoked_count: int
+    message: str

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+import math
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.schemas.activity import ActivityEventResponse, ActivityListResponse
 from app.schemas.consent import ConsentCreateRequest, ConsentResponse
 from app.schemas.user import UserProfileUpdateRequest, UserResponse
 from app.security.dependencies import (
@@ -89,3 +93,44 @@ def create_my_consent(
         user_agent=ctx.user_agent,
     )
     return ConsentResponse.model_validate(record)
+
+
+@router.get(
+    "/me/activity",
+    response_model=ActivityListResponse,
+    summary="List paginated security activity events for the authenticated user",
+)
+def list_my_activity(
+    event_type: str | None = Query(default=None, min_length=1, max_length=64),
+    outcome: Literal["success", "failure", "denied"] | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ActivityListResponse:
+    events, total = UserService(db).list_activity(
+        current_user,
+        event_type=event_type,
+        outcome=outcome,
+        page=page,
+        page_size=page_size,
+    )
+    items = [
+        ActivityEventResponse(
+            id=event.id,
+            event_type=event.event_type,
+            outcome=event.outcome,
+            request_id=event.request_id,
+            metadata=event.metadata_json,
+            occurred_at=event.occurred_at,
+        )
+        for event in events
+    ]
+    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    return ActivityListResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )

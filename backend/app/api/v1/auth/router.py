@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hmac
+import math
+import uuid
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.core.config import Settings
 from app.core.constants import AUDIT_AUTH_CSRF_FAILED
@@ -16,6 +18,9 @@ from app.schemas.auth import (
     CSRFTokenResponse,
     LoginRequest,
     RegisterRequest,
+    RevokeSessionsResponse,
+    SessionListResponse,
+    SessionSummaryResponse,
 )
 from app.schemas.common import MessageResponse
 from app.schemas.user import UserResponse
@@ -32,6 +37,7 @@ from app.security.dependencies import (
     get_app_settings,
     get_audit_service,
     get_auth_service,
+    get_current_session,
     get_current_user,
     get_request_context,
     require_csrf_for_session,
@@ -241,3 +247,94 @@ def logout(
 )
 def get_me(current_user: User = Depends(get_current_user)) -> UserResponse:
     return UserResponse.model_validate(current_user)
+
+
+@router.get(
+    "/sessions",
+    response_model=SessionListResponse,
+    summary="List paginated sessions owned by the authenticated user",
+)
+def list_my_sessions(
+    include_revoked: bool = Query(default=False),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    current_session: UserSession = Depends(get_current_session),
+    auth_service: AuthService = Depends(get_auth_service),
+) -> SessionListResponse:
+    records, total = auth_service.list_sessions(
+        user_id=current_session.user_id,
+        include_revoked=include_revoked,
+        page=page,
+        page_size=page_size,
+    )
+    items = [
+        SessionSummaryResponse(
+            id=record.id,
+            is_current=record.id == current_session.id,
+            user_agent=record.user_agent,
+            created_at=record.created_at,
+            last_seen_at=record.last_seen_at,
+            expires_at=record.expires_at,
+            idle_expires_at=record.idle_expires_at,
+            revoked_at=record.revoked_at,
+            revocation_reason=record.revocation_reason,
+        )
+        for record in records
+    ]
+    total_pages = max(1, math.ceil(total / page_size)) if total > 0 else 1
+    return SessionListResponse(
+        items=items,
+        total=total,
+        page=page,
+        page_size=page_size,
+        total_pages=total_pages,
+    )
+
+
+@router.post(
+    "/sessions/revoke-others",
+    response_model=RevokeSessionsResponse,
+    summary="Revoke all active sessions except the caller's current session",
+)
+def revoke_other_sessions(
+    current_session: UserSession = Depends(require_csrf_for_session),
+    auth_service: AuthService = Depends(get_auth_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> RevokeSessionsResponse:
+    revoked_count = auth_service.revoke_other_sessions(
+        current_session=current_session,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return RevokeSessionsResponse(
+        revoked_count=revoked_count,
+        message=f"Revoked {revoked_count} other active session(s).",
+    )
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    response_model=MessageResponse,
+    summary="Revoke a specific session owned by the authenticated user",
+)
+def revoke_session(
+    session_id: uuid.UUID,
+    response: Response,
+    settings: Settings = Depends(get_app_settings),
+    current_session: UserSession = Depends(require_csrf_for_session),
+    auth_service: AuthService = Depends(get_auth_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    revoked_current = auth_service.revoke_session_by_id(
+        current_session=current_session,
+        target_session_id=session_id,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    if revoked_current:
+        clear_session_cookie(response, settings)
+        clear_csrf_cookie(response, settings)
+        return MessageResponse(message="Current session revoked and cookies cleared.")
+    return MessageResponse(message="Session revoked successfully.")

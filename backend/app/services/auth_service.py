@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -13,9 +14,11 @@ from app.core.constants import (
     AUDIT_AUTH_LOGIN,
     AUDIT_AUTH_LOGOUT,
     AUDIT_AUTH_REGISTER,
+    AUDIT_AUTH_SESSION_REVOKED,
+    AUDIT_AUTH_SESSIONS_REVOKED_OTHERS,
     CURRENT_POLICY_VERSION,
 )
-from app.core.exceptions import AppError, AuthenticationError, ConflictError
+from app.core.exceptions import AppError, AuthenticationError, ConflictError, NotFoundError
 from app.database.base import utc_now
 from app.models.session import UserSession
 from app.models.user import User
@@ -329,3 +332,81 @@ class AuthService:
             metadata={"reason": "user_logout"},
         )
         self._db.commit()
+
+    def list_sessions(
+        self,
+        *,
+        user_id: uuid.UUID,
+        include_revoked: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[UserSession], int]:
+        offset = (page - 1) * page_size
+        return self._sessions.list_for_user(
+            user_id,
+            now=utc_now(),
+            include_revoked=include_revoked,
+            offset=offset,
+            limit=page_size,
+        )
+
+    def revoke_session_by_id(
+        self,
+        *,
+        current_session: UserSession,
+        target_session_id: uuid.UUID,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> bool:
+        """Revoke a session owned by the caller. Returns True if caller revoked itself."""
+        target = self._sessions.get_by_id_for_user(target_session_id, current_session.user_id)
+        if target is None:
+            # Return 404 for both nonexistent and cross-user IDs to prevent enumeration.
+            raise NotFoundError("Session was not found.")
+
+        is_current = target.id == current_session.id
+        if target.revoked_at is None:
+            now = utc_now()
+            self._sessions.revoke(target, when=now, reason="user_revoked_session")
+            self._audit.record(
+                event_type=AUDIT_AUTH_SESSION_REVOKED,
+                outcome="success",
+                user_id=current_session.user_id,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={
+                    "target_session_id": str(target.id),
+                    "revoked_current": is_current,
+                },
+            )
+            self._db.commit()
+        return is_current
+
+    def revoke_other_sessions(
+        self,
+        *,
+        current_session: UserSession,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> int:
+        now = utc_now()
+        revoked_count = self._sessions.revoke_others_for_user(
+            current_session.user_id,
+            keep_session_id=current_session.id,
+            when=now,
+            reason="user_revoked_other_sessions",
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_SESSIONS_REVOKED_OTHERS,
+            outcome="success",
+            user_id=current_session.user_id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={"revoked_count": revoked_count},
+        )
+        self._db.commit()
+        return revoked_count

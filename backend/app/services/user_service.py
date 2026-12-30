@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 from app.core.constants import AUDIT_USER_CONSENT_RECORDED, AUDIT_USER_PROFILE_UPDATED
 from app.core.exceptions import AppError, NotFoundError
 from app.database.base import utc_now
+from app.models.audit import AuditEvent
 from app.models.consent import ConsentRecord
 from app.models.profile import UserProfile
 from app.models.user import User
+from app.repositories.audit_repo import AuditRepository
 from app.repositories.consent_repo import ConsentRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas.consent import ConsentCreateRequest
@@ -22,6 +24,7 @@ class UserService:
         self._db = db
         self._users = UserRepository(db)
         self._consents = ConsentRepository(db)
+        self._audit_repo = AuditRepository(db)
         self._audit = AuditService(db)
 
     def get_user(self, current_user: User) -> User:
@@ -82,6 +85,24 @@ class UserService:
 
     def list_consents(self, current_user: User) -> list[ConsentRecord]:
         return self._consents.list_for_user(current_user.id)
+
+    def list_activity(
+        self,
+        current_user: User,
+        *,
+        event_type: str | None = None,
+        outcome: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[AuditEvent], int]:
+        offset = (page - 1) * page_size
+        return self._audit_repo.list_for_user(
+            current_user.id,
+            event_type=event_type,
+            outcome=outcome,
+            offset=offset,
+            limit=page_size,
+        )
 
     def record_consent(
         self,
