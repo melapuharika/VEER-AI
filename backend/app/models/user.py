@@ -13,6 +13,7 @@ from app.database.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyM
 if TYPE_CHECKING:
     from app.models.audit import AuditEvent
     from app.models.consent import ConsentRecord
+    from app.models.data_export import DataExport
     from app.models.preference import UserPreference
     from app.models.profile import UserProfile
     from app.models.session import UserSession
@@ -35,6 +36,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    deactivated_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    deactivation_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
     profile: Mapped[UserProfile | None] = relationship(
         back_populates="user",
@@ -63,6 +66,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         passive_deletes=True,
     )
     verification_tokens: Mapped[list[VerificationToken]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    data_exports: Mapped[list[DataExport]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,

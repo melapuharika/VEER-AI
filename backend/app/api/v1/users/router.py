@@ -1,30 +1,43 @@
-"""Authenticated user profile and consent foundation routes (strict self-ownership)."""
+"""Authenticated user profile, preferences, consent, activity, and lifecycle routes."""
 
 from __future__ import annotations
 
+import json
 import math
+import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models.user import User
 from app.schemas.activity import ActivityEventResponse, ActivityListResponse
+from app.schemas.common import MessageResponse
 from app.schemas.consent import (
     ConsentCreateRequest,
     ConsentHistoryResponse,
     ConsentResponse,
     ConsentType,
 )
+from app.schemas.lifecycle import AccountDeactivateRequest, DataExportMetadataResponse
 from app.schemas.preferences import UserPreferencesResponse, UserPreferencesUpdateRequest
 from app.schemas.user import UserProfileUpdateRequest, UserResponse
+from app.security.csrf import clear_csrf_cookie
 from app.security.dependencies import (
     RequestContext,
+    check_rate_limit,
+    get_app_settings,
     get_current_user,
     get_db,
+    get_password_service,
     get_request_context,
     require_csrf_for_session,
 )
+from app.security.password import PasswordService
+from app.security.session import clear_session_cookie
+from app.services.lifecycle_service import AccountLifecycleService
 from app.services.user_service import UserService
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -205,3 +218,131 @@ def update_my_preferences(
         user_agent=ctx.user_agent,
     )
     return UserPreferencesResponse.model_validate(prefs)
+
+
+@router.post(
+    "/me/deactivate",
+    response_model=MessageResponse,
+    summary="Reversibly deactivate account, revoke all sessions, and preserve audit records",
+    dependencies=[
+        Depends(require_csrf_for_session),
+        Depends(
+            check_rate_limit(
+                bucket_name="user_deactivate",
+                limit_getter=lambda s: s.rate_limit_account_deactivate_per_minute,
+            )
+        ),
+    ],
+)
+def deactivate_my_account(
+    payload: AccountDeactivateRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    password_service: PasswordService = Depends(get_password_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    AccountLifecycleService(
+        db=db, settings=settings, password_service=password_service
+    ).deactivate_account(
+        current_user=current_user,
+        current_password=payload.current_password,
+        reason=payload.reason,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    clear_session_cookie(response, settings)
+    clear_csrf_cookie(response, settings)
+    return MessageResponse(message="Account deactivated and all active sessions revoked.")
+
+
+@router.post(
+    "/me/export",
+    response_model=DataExportMetadataResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a time-bounded JSON export of the authenticated user's account data",
+    dependencies=[
+        Depends(require_csrf_for_session),
+        Depends(
+            check_rate_limit(
+                bucket_name="user_data_export",
+                limit_getter=lambda s: s.rate_limit_data_export_per_minute,
+            )
+        ),
+    ],
+)
+def create_my_data_export(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    password_service: PasswordService = Depends(get_password_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> DataExportMetadataResponse:
+    export = AccountLifecycleService(
+        db=db, settings=settings, password_service=password_service
+    ).create_data_export(
+        current_user=current_user,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return DataExportMetadataResponse.model_validate(export)
+
+
+@router.get(
+    "/me/export/{export_id}",
+    summary="Download an unexpired personal data export owned by the authenticated user",
+)
+def download_my_data_export(
+    export_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    password_service: PasswordService = Depends(get_password_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> Response:
+    payload = AccountLifecycleService(
+        db=db, settings=settings, password_service=password_service
+    ).download_data_export(
+        current_user=current_user,
+        export_id=export_id,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    body = json.dumps(payload, indent=2, ensure_ascii=False)
+    return JSONResponse(
+        content=json.loads(body),
+        headers={
+            "Content-Disposition": f'attachment; filename="veer-ai-export-{export_id}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.delete(
+    "/me/export/{export_id}",
+    response_model=MessageResponse,
+    summary="Delete a personal data export early",
+    dependencies=[Depends(require_csrf_for_session)],
+)
+def delete_my_data_export(
+    export_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_app_settings),
+    password_service: PasswordService = Depends(get_password_service),
+    ctx: RequestContext = Depends(get_request_context),
+) -> MessageResponse:
+    AccountLifecycleService(
+        db=db, settings=settings, password_service=password_service
+    ).delete_data_export(
+        current_user=current_user,
+        export_id=export_id,
+        request_id=ctx.request_id,
+        ip_address_hash=ctx.ip_address_hash,
+        user_agent=ctx.user_agent,
+    )
+    return MessageResponse(message="Data export deleted.")

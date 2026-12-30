@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     rate_limit_auth_password_change_per_minute: int = Field(default=5, ge=1, le=100)
     rate_limit_auth_email_verify_per_minute: int = Field(default=5, ge=1, le=100)
     rate_limit_auth_password_reset_per_minute: int = Field(default=5, ge=1, le=100)
+    rate_limit_data_export_per_minute: int = Field(default=3, ge=1, le=60)
+    rate_limit_account_deactivate_per_minute: int = Field(default=3, ge=1, le=60)
+    data_export_ttl_seconds: int = Field(default=86_400, ge=300, le=604_800)
 
     # Credential lifecycle & email delivery boundary
     email_provider: Literal["disabled"] = "disabled"

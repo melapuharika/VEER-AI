@@ -37,6 +37,10 @@ AUDIT_AUTH_EMAIL_VERIFIED = "auth.email.verified"
 AUDIT_USER_PROFILE_UPDATED = "user.profile.updated"
 AUDIT_USER_PREFERENCES_UPDATED = "user.preferences.updated"
 AUDIT_USER_CONSENT_RECORDED = "user.consent.recorded"
+AUDIT_USER_ACCOUNT_DEACTIVATED = "user.account.deactivated"
+AUDIT_USER_DATA_EXPORT_CREATED = "user.data_export.created"
+AUDIT_USER_DATA_EXPORT_DOWNLOADED = "user.data_export.downloaded"
+AUDIT_USER_DATA_EXPORT_DELETED = "user.data_export.deleted"
 AUDIT_AUTHZ_DENIED = "authz.denied"
 
 # Strict allowlist of keys permitted inside AuditEvent.metadata_json so
@@ -59,6 +63,8 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "target_session_id",
         "email_delivered",
         "email_provider",
+        "export_id",
+        "byte_size",
     }
 )
 
