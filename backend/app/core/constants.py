@@ -1,0 +1,69 @@
+"""Shared domain and protocol constants for VEER AI Phase 1."""
+
+from __future__ import annotations
+
+API_V1_PREFIX = "/api/v1"
+CSRF_HEADER_NAME = "X-CSRF-Token"
+REQUEST_ID_HEADER_NAME = "X-Request-ID"
+
+ALLOWED_ROLES = ("user", "admin")
+ALLOWED_CONSENT_TYPES = (
+    "terms_of_service",
+    "privacy_policy",
+    "health_data_notice",
+    "ai_disclaimer",
+)
+ALLOWED_AUDIT_OUTCOMES = ("success", "failure", "denied")
+
+CURRENT_POLICY_VERSION = "1.0.0"
+
+# Audit event types recorded by the Phase 1 foundation.
+AUDIT_AUTH_REGISTER = "auth.register"
+AUDIT_AUTH_LOGIN = "auth.login"
+AUDIT_AUTH_LOGOUT = "auth.logout"
+AUDIT_AUTH_SESSION_INVALID = "auth.session.invalid"
+AUDIT_AUTH_CSRF_FAILED = "auth.csrf.failed"
+AUDIT_AUTH_RATE_LIMITED = "auth.rate_limited"
+AUDIT_USER_PROFILE_UPDATED = "user.profile.updated"
+AUDIT_USER_CONSENT_RECORDED = "user.consent.recorded"
+AUDIT_AUTHZ_DENIED = "authz.denied"
+
+# Strict allowlist of keys permitted inside AuditEvent.metadata_json so
+# credentials, tokens, cookies, or health data can never leak into audit rows.
+ALLOWED_AUDIT_METADATA_KEYS = frozenset(
+    {
+        "reason",
+        "method",
+        "path",
+        "status_code",
+        "consent_type",
+        "policy_version",
+        "granted",
+        "updated_fields",
+        "rehashed",
+        "role",
+        "limiter_key",
+    }
+)
+
+SENSITIVE_FIELD_NAMES = frozenset(
+    {
+        "password",
+        "password_confirm",
+        "current_password",
+        "new_password",
+        "password_hash",
+        "secret",
+        "session_secret_key",
+        "csrf_secret_key",
+        "token",
+        "session_token",
+        "csrf_token",
+        "api_key",
+        "nebius_api_key",
+        "authorization",
+        "cookie",
+        "set-cookie",
+        "x-csrf-token",
+    }
+)

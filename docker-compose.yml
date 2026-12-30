@@ -1,0 +1,107 @@
+name: veer-ai
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-veer_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-veer_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veer_local_dev_password_change_me}
+    ports:
+      # Bound to loopback ONLY so PostgreSQL is never exposed publicly by default.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - veer_postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/scripts/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-veer_app} -d ${POSTGRES_DB:-veer_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - veer_internal
+
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      APP_NAME: ${APP_NAME:-VEER AI}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      DEBUG: ${DEBUG:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-veer_app}:${POSTGRES_PASSWORD:-veer_local_dev_password_change_me}@postgres:5432/${POSTGRES_DB:-veer_ai}
+      SESSION_SECRET_KEY: ${SESSION_SECRET_KEY:-dev-only-session-secret-replace-with-64-hex-chars-min-32}
+      CSRF_SECRET_KEY: ${CSRF_SECRET_KEY:-dev-only-csrf-secret-replace-with-64-hex-chars-min-32}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-veer_session}
+      CSRF_COOKIE_NAME: ${CSRF_COOKIE_NAME:-veer_csrf}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080,http://localhost:5173,http://127.0.0.1:5173}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1,backend}
+      HSTS_ENABLED: ${HSTS_ENABLED:-false}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      AI_PROVIDER_ENABLED: "false"
+      AI_PROVIDER_NAME: "disabled"
+    ports:
+      # Loopback only by default for local development inspection.
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - veer_internal
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_APP_NAME: ${VITE_APP_NAME:-VEER AI}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - veer_internal
+
+volumes:
+  veer_postgres_data:
+    driver: local
+
+networks:
+  veer_internal:
+    driver: bridge

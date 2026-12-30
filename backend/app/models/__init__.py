@@ -1,0 +1,15 @@
+"""ORM model registry imported by Alembic and application startup."""
+
+from app.models.audit import AuditEvent
+from app.models.consent import ConsentRecord
+from app.models.profile import UserProfile
+from app.models.session import UserSession
+from app.models.user import User
+
+__all__ = [
+    "AuditEvent",
+    "ConsentRecord",
+    "User",
+    "UserProfile",
+    "UserSession",
+]
