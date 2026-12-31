@@ -56,6 +56,10 @@ def test_disabled_ocr_and_pure_stdlib_validators() -> None:
     with pytest.raises(ValueError):
         TesseractOCRProvider(languages="eng;rm -rf /")
 
+    # Telugu + English ISO-639-2 multi-language spec is accepted cleanly.
+    tel_provider = TesseractOCRProvider(languages="eng+tel")
+    assert tel_provider.name == "tesseract"
+
 
 @pytest.mark.unit
 def test_tesseract_missing_binary_and_missing_language(monkeypatch: pytest.MonkeyPatch) -> None:
