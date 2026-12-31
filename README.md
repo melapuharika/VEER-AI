@@ -4,7 +4,7 @@
 
 > **Safety Boundary:** VEER AI is **not** an autonomous diagnostic system, does **not** replace licensed medical professionals, does **not** prescribe medication, and does **not** fabricate medical information.
 >
-> **Current Phase:** **Phase 2 — Complete Frontend Experience & Design System.** Built on the Phase 1 foundation (`main` at `1ba3a08`). Clinical document uploads, OCR, and live Nebius + NVIDIA AI inference remain deferred to later phases.
+> **Current Phase:** **Phase 3 — Backend & Database Expansion (ACCEPTED on `feat/phase-3-backend`).** Includes persistent user preferences, credential lifecycle, session/activity management, paginated consent history, reversible account deactivation, bounded JSON exports, optional Redis rate limiting, and live workspace integration. Clinical document uploads/OCR (Phase 4) and live Nebius + NVIDIA AI inference (Phase 5+) remain deferred.
 
 ## Technology Stack
 
@@ -40,6 +40,9 @@ Key documentation:
 - [Testing Strategy](docs/testing/TESTING_STRATEGY.md)
 - [Hackathon Compliance Readiness](docs/hackathon/HACKATHON_COMPLIANCE.md)
 - [Planned Nebius + NVIDIA Architecture](docs/hackathon/NEBIUS_NVIDIA_ARCHITECTURE.md)
+- [Phase 3 Final Acceptance Matrix](docs/phase-3/PHASE_3_FINAL_ACCEPTANCE_MATRIX.md)
+- [Phase 3 API Inventory](docs/phase-3/PHASE_3_API_INVENTORY.md)
+- [Phase 3 Independent Audit](docs/phase-3/PHASE_3_FINAL_INDEPENDENT_AUDIT.md)
 
 ## Prerequisites
 
