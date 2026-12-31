@@ -3,6 +3,7 @@
 from app.models.audit import AuditEvent
 from app.models.consent import ConsentRecord
 from app.models.data_export import DataExport
+from app.models.document import MedicalDocument
 from app.models.preference import UserPreference
 from app.models.profile import UserProfile
 from app.models.session import UserSession
@@ -13,6 +14,7 @@ __all__ = [
     "AuditEvent",
     "ConsentRecord",
     "DataExport",
+    "MedicalDocument",
     "User",
     "UserPreference",
     "UserProfile",

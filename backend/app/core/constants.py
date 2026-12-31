@@ -17,6 +17,9 @@ ALLOWED_AUDIT_OUTCOMES = ("success", "failure", "denied")
 ALLOWED_DATE_FORMATS = ("YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY")
 ALLOWED_THEMES = ("system", "light", "dark")
 ALLOWED_READING_DENSITIES = ("comfortable", "compact")
+ALLOWED_DOCUMENT_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
+ALLOWED_QUARANTINE_STATUSES = ("quarantined", "clean", "rejected")
+ALLOWED_OCR_STATUSES = ("deferred", "pending", "completed", "failed")
 
 CURRENT_POLICY_VERSION = "1.0.0"
 
@@ -41,6 +44,8 @@ AUDIT_USER_ACCOUNT_DEACTIVATED = "user.account.deactivated"
 AUDIT_USER_DATA_EXPORT_CREATED = "user.data_export.created"
 AUDIT_USER_DATA_EXPORT_DOWNLOADED = "user.data_export.downloaded"
 AUDIT_USER_DATA_EXPORT_DELETED = "user.data_export.deleted"
+AUDIT_DOCUMENT_UPLOADED = "document.uploaded"
+AUDIT_DOCUMENT_DELETED = "document.deleted"
 AUDIT_AUTHZ_DENIED = "authz.denied"
 
 # Strict allowlist of keys permitted inside AuditEvent.metadata_json so
@@ -65,6 +70,9 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "email_provider",
         "export_id",
         "byte_size",
+        "document_id",
+        "content_type",
+        "ocr_status",
     }
 )
 

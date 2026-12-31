@@ -30,7 +30,9 @@ from app.security.password import PasswordService
 from app.security.session import hash_ip_address, sanitize_user_agent
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.document_storage import DocumentStorage
 from app.services.email_service import EmailSender
+from app.services.ocr_provider import OCRProvider
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,16 @@ def get_rate_limiter(request: Request) -> RateLimiter:
 def get_email_sender(request: Request) -> EmailSender:
     sender: EmailSender = request.app.state.email_sender
     return sender
+
+
+def get_document_storage(request: Request) -> DocumentStorage:
+    storage: DocumentStorage = request.app.state.document_storage
+    return storage
+
+
+def get_ocr_provider(request: Request) -> OCRProvider:
+    provider: OCRProvider = request.app.state.ocr_provider
+    return provider
 
 
 def get_client_ip(request: Request, settings: Settings) -> str | None:

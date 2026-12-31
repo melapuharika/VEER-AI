@@ -131,6 +131,12 @@ class Settings(BaseSettings):
     nebius_base_url: str | None = None
     nebius_model_id: str | None = None
 
+    # Phase 4 document ingestion & quarantined storage boundary
+    document_storage_root: str = Field(default="./.veer_quarantine", min_length=1, max_length=255)
+    document_max_upload_bytes: int = Field(default=10_485_760, ge=1024, le=52_428_800)
+    rate_limit_document_upload_per_minute: int = Field(default=10, ge=1, le=200)
+    ocr_provider_name: Literal["disabled"] = "disabled"
+
     @property
     def allowed_origins_list(self) -> list[str]:
         return _split_csv(self.allowed_origins)

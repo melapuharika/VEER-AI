@@ -47,6 +47,7 @@ backups/
 # Private / uploaded documents
 uploads/
 private_docs/
+.veer_quarantine/
 
 # IDE and OS
 .vscode/
