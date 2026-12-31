@@ -243,7 +243,7 @@ describe('VEER AI auth and routing regression tests', () => {
     expect(screen.getByText(/you must accept the terms/i)).toBeInTheDocument();
   });
 
-  it('renders authenticated dashboard and loads consent history', async () => {
+  it('renders authenticated dashboard and loads live consents, sessions, and activity', async () => {
     const mockUser = {
       id: '11111111-1111-1111-1111-111111111111',
       email: 'verified@example.com',
@@ -275,6 +275,45 @@ describe('VEER AI auth and routing regression tests', () => {
           },
         ]);
       }
+      if (url.includes('/auth/sessions')) {
+        return jsonResponse({
+          items: [
+            {
+              id: 's1',
+              is_current: true,
+              user_agent: 'Vitest Browser',
+              created_at: '2026-12-30T09:00:00Z',
+              last_seen_at: '2026-12-30T10:00:00Z',
+              expires_at: '2026-12-31T09:00:00Z',
+              idle_expires_at: '2026-12-30T12:00:00Z',
+              revoked_at: null,
+              revocation_reason: null,
+            },
+          ],
+          total: 2,
+          page: 1,
+          page_size: 1,
+          total_pages: 2,
+        });
+      }
+      if (url.includes('/users/me/activity')) {
+        return jsonResponse({
+          items: [
+            {
+              id: 'a1',
+              event_type: 'auth.login',
+              outcome: 'success',
+              request_id: 'req-1',
+              metadata: {},
+              occurred_at: '2026-12-30T10:00:00Z',
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 5,
+          total_pages: 1,
+        });
+      }
       return jsonResponse({}, 404);
     });
 
@@ -284,7 +323,8 @@ describe('VEER AI auth and routing regression tests', () => {
       expect(screen.getByRole('heading', { name: /welcome, verified member/i })).toBeInTheDocument();
     });
     expect(await screen.findByText(/Non-Diagnostic AI Disclaimer/i)).toBeInTheDocument();
-    expect(screen.getByText(/activity feed endpoint not yet exposed/i)).toBeInTheDocument();
+    expect(await screen.findByText('auth.login')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
   });
 
   it('renders 404 page for unknown routes', async () => {

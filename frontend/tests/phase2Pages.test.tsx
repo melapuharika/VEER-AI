@@ -196,21 +196,31 @@ describe('Phase 2 pages, security, and integrations', () => {
 
   it('loads consents, toggles optional consent, and requires confirmation to withdraw required consent', async () => {
     const user = userEvent.setup();
+    const consentRows = [
+      {
+        id: 'c1',
+        consent_type: 'terms_of_service',
+        policy_version: '1.0.0',
+        granted: true,
+        source: 'web',
+        recorded_at: '2026-12-30T09:00:00Z',
+      },
+    ];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url.endsWith('/auth/me')) return jsonResponse(MOCK_USER);
       if (url.endsWith('/auth/csrf')) return jsonResponse({ csrf_token: 'tok.sig' });
+      if (url.includes('/users/me/consents/history')) {
+        return jsonResponse({
+          items: consentRows,
+          total: consentRows.length,
+          page: 1,
+          page_size: 8,
+          total_pages: 1,
+        });
+      }
       if (url.endsWith('/users/me/consents') && (!init || init.method === 'GET')) {
-        return jsonResponse([
-          {
-            id: 'c1',
-            consent_type: 'terms_of_service',
-            policy_version: '1.0.0',
-            granted: true,
-            source: 'web',
-            recorded_at: '2026-12-30T09:00:00Z',
-          },
-        ]);
+        return jsonResponse(consentRows);
       }
       if (url.endsWith('/users/me/consents') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as {
@@ -254,7 +264,7 @@ describe('Phase 2 pages, security, and integrations', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.endsWith('/auth/me')) return jsonResponse(MOCK_USER);
-      if (url.endsWith('/users/me/consents')) {
+      if (url.includes('/users/me/consents')) {
         return jsonResponse(
           { error: { code: 'unauthorized', message: 'Expired', request_id: null } },
           401,
@@ -303,18 +313,55 @@ describe('Phase 2 pages, security, and integrations', () => {
 
   it('renders Settings tabs and sign-out confirmation dialog', async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input).endsWith('/auth/me') ? jsonResponse(MOCK_USER) : jsonResponse({}, 404),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return jsonResponse(MOCK_USER);
+      if (url.includes('/auth/sessions')) {
+        return jsonResponse({
+          items: [
+            {
+              id: 's1',
+              is_current: true,
+              user_agent: 'Vitest Browser',
+              created_at: '2026-12-30T09:00:00Z',
+              last_seen_at: '2026-12-30T10:00:00Z',
+              expires_at: '2026-12-31T09:00:00Z',
+              idle_expires_at: '2026-12-30T12:00:00Z',
+              revoked_at: null,
+              revocation_reason: null,
+            },
+          ],
+          total: 1,
+          page: 1,
+          page_size: 20,
+          total_pages: 1,
+        });
+      }
+      if (url.endsWith('/users/me/preferences')) {
+        return jsonResponse({
+          date_format: 'YYYY-MM-DD',
+          theme: 'system',
+          reading_density: 'comfortable',
+          email_security_alerts: true,
+          email_product_updates: false,
+          reduce_motion: false,
+          compact_sidebar: false,
+          dashboard_show_activity: true,
+          dashboard_show_consent_summary: true,
+          updated_at: '2026-12-30T09:00:00Z',
+        });
+      }
+      return jsonResponse({}, 404);
+    });
 
     renderApp('/settings');
     expect(await screen.findByRole('heading', { name: /^settings$/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /workspace preferences/i }));
-    expect(screen.getByText(/reading density/i)).toBeInTheDocument();
+    expect(await screen.findByText(/reading density/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /security & sessions/i }));
-    await user.click(screen.getByRole('button', { name: /sign out current session/i }));
+    await user.click(screen.getByRole('button', { name: /^sign out$/i }));
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });

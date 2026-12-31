@@ -95,6 +95,93 @@ async function mockAuth(page: Page) {
       ]),
     }),
   );
+  await page.route('**/api/v1/users/me/consents/history**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          {
+            id: 'c1',
+            consent_type: 'terms_of_service',
+            policy_version: '1.0.0',
+            granted: true,
+            source: 'web',
+            recorded_at: '2026-12-30T09:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 8,
+        total_pages: 1,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/auth/sessions**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          {
+            id: 's1',
+            is_current: true,
+            user_agent: 'Playwright Chromium',
+            created_at: '2026-12-30T09:00:00Z',
+            last_seen_at: '2026-12-30T10:00:00Z',
+            expires_at: '2026-12-31T09:00:00Z',
+            idle_expires_at: '2026-12-30T12:00:00Z',
+            revoked_at: null,
+            revocation_reason: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 20,
+        total_pages: 1,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/users/me/activity**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          {
+            id: 'a1',
+            event_type: 'auth.login',
+            outcome: 'success',
+            request_id: 'req-e2e-2',
+            metadata: {},
+            occurred_at: '2026-12-30T10:00:00Z',
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 5,
+        total_pages: 1,
+      }),
+    }),
+  );
+  await page.route('**/api/v1/users/me/preferences', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        date_format: 'YYYY-MM-DD',
+        theme: 'system',
+        reading_density: 'comfortable',
+        email_security_alerts: true,
+        email_product_updates: false,
+        reduce_motion: false,
+        compact_sidebar: false,
+        dashboard_show_activity: true,
+        dashboard_show_consent_summary: true,
+        updated_at: '2026-12-30T09:00:00Z',
+      }),
+    }),
+  );
 }
 
 async function assertAxe(page: Page, label: string) {
@@ -180,18 +267,23 @@ test.describe('VEER AI Phase 2 finalization checks', () => {
     await page.getByRole('tab', { name: /workspace preferences/i }).click();
     await assertAxe(page, '/settings (preferences tab)');
     await page.getByRole('tab', { name: /security & sessions/i }).click();
-    await page.getByRole('button', { name: /sign out current session/i }).click();
+    await page.getByRole('button', { name: /^sign out$/i }).click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
     await assertAxe(page, '/settings (sign-out dialog open)');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
 
-    // Privacy withdrawal ConfirmationDialog open
+    // Privacy withdrawal & account deactivation ConfirmationDialogs open
     await page.goto('/privacy-consents');
     await page.waitForLoadState('networkidle');
     await page.getByRole('button', { name: /record withdrawal/i }).first().click();
     await expect(page.getByRole('alertdialog')).toBeVisible();
     await assertAxe(page, '/privacy-consents (withdrawal dialog open)');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /deactivate my account/i }).click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    await assertAxe(page, '/privacy-consents (deactivate dialog open)');
     await page.keyboard.press('Escape');
 
     // Assistant unavailable error state after user submit

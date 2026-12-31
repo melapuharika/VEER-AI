@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Circle,
   FileText,
+  MonitorSmartphone,
   MessageSquare,
   Settings,
   ShieldCheck,
@@ -28,6 +29,7 @@ import { useAuth } from '../hooks/useAuth';
 import { ApiError } from '../services/apiClient';
 import { authService } from '../services/authService';
 import type { ConsentRecord, ConsentType } from '../types/auth';
+import type { ActivityEvent } from '../types/phase3';
 import { CONSENT_CATALOG, CONSENT_LABELS } from '../utils/constants';
 import { formatUtcDateTime } from '../utils/date';
 
@@ -36,6 +38,11 @@ export function DashboardPage() {
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [consentsLoading, setConsentsLoading] = useState(true);
   const [consentsError, setConsentsError] = useState<string | null>(null);
+
+  const [activeSessionsCount, setActiveSessionsCount] = useState<number | null>(null);
+  const [activity, setActivity] = useState<ActivityEvent[]>([]);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
 
   const loadConsents = useCallback(async (signal?: AbortSignal) => {
     setConsentsLoading(true);
@@ -53,11 +60,32 @@ export function DashboardPage() {
     }
   }, []);
 
+  const loadActivity = useCallback(async (signal?: AbortSignal) => {
+    setActivityLoading(true);
+    setActivityError(null);
+    try {
+      const [sessionsRes, activityRes] = await Promise.all([
+        authService.listSessions({ page: 1, pageSize: 1 }, signal),
+        authService.listActivity({ page: 1, pageSize: 5 }, signal),
+      ]);
+      setActiveSessionsCount(sessionsRes.total);
+      setActivity(activityRes.items);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setActivityError(
+        error instanceof ApiError ? error.message : 'Unable to load recent security activity.',
+      );
+    } finally {
+      setActivityLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     void loadConsents(controller.signal);
+    void loadActivity(controller.signal);
     return () => controller.abort();
-  }, [loadConsents]);
+  }, [loadConsents, loadActivity]);
 
   const latestByType = useMemo(() => {
     const map = new Map<ConsentType, ConsentRecord>();
@@ -97,9 +125,9 @@ export function DashboardPage() {
     <div className="space-y-8 animate-fade-in">
       <PageHeader
         title={`Welcome, ${displayName}`}
-        description="Overview of your authenticated VEER AI account foundation, consent records, and upcoming workspace capabilities."
+        description="Live overview of your authenticated VEER AI account, active sessions, consent records, and recent security activity."
         breadcrumbs={[{ label: 'Workspace' }, { label: 'Dashboard' }]}
-        badge={<Badge variant="blue">Phase 2 Foundation</Badge>}
+        badge={<Badge variant="blue">Phase 3 Integrated</Badge>}
         actions={
           <Link
             to="/settings"
@@ -111,13 +139,11 @@ export function DashboardPage() {
         }
       />
 
-      <Alert variant="info" title="Honest Phase 2 Scope">
-        This dashboard displays real account and consent data from the backend API. Clinical
-        documents, health timelines, activity feeds, and live AI inference are not active yet and
-        are intentionally never simulated.
+      <Alert variant="info" title="Live Account & Security Data">
+        All metrics below are loaded from real backend APIs. Clinical documents and live AI
+        inference remain deferred to Phases 4+.
       </Alert>
 
-      {/* REAL DERIVED SUMMARY CARDS */}
       <section aria-labelledby="summary-heading" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <h2 id="summary-heading" className="sr-only">
           Account Summary
@@ -190,20 +216,23 @@ export function DashboardPage() {
         <Card className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
-              Last Sign-In
+              Active Sessions
             </span>
-            <Activity className="h-4 w-4 text-[var(--color-navy-700)]" aria-hidden="true" />
+            <MonitorSmartphone className="h-4 w-4 text-[var(--color-navy-700)]" aria-hidden="true" />
           </div>
-          <p className="font-mono text-sm font-semibold text-[var(--color-navy-900)]">
-            {formatUtcDateTime(user.last_login_at)}
-          </p>
+          {activityLoading ? (
+            <Skeleton className="h-7 w-16" label="Loading active sessions count" />
+          ) : (
+            <p className="text-xl font-bold text-[var(--color-navy-900)]">
+              {activeSessionsCount ?? '—'}
+            </p>
+          )}
           <p className="text-xs text-[var(--color-text-secondary)]">
-            Email verified: {user.is_verified ? 'Yes' : 'Not yet (deferred)'}
+            Email verified: {user.is_verified ? 'Yes' : 'Not yet'}
           </p>
         </Card>
       </section>
 
-      {/* WORKSPACE ENTRY POINTS */}
       <section aria-labelledby="workspace-entries-heading" className="space-y-4">
         <h2
           id="workspace-entries-heading"
@@ -218,15 +247,15 @@ export function DashboardPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--color-navy-100)] text-[var(--color-navy-900)]">
                   <FileText className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <Badge variant="neutral">Phase 4+ Roadmap</Badge>
+                <Badge variant="neutral">Phase 4 Roadmap</Badge>
               </div>
               <div>
                 <h3 className="text-base font-semibold text-[var(--color-navy-900)]">
                   Document Workspace
                 </h3>
                 <p className="mt-1 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                  Review the planned medical document organization workflow and privacy safeguards.
-                  Uploads and OCR processing are not yet enabled.
+                  Review planned medical document ingestion and privacy safeguards. Uploads and OCR
+                  begin in Phase 4.
                 </p>
               </div>
             </div>
@@ -252,8 +281,8 @@ export function DashboardPage() {
                   Responsible AI Assistant
                 </h3>
                 <p className="mt-1 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                  Explore the provider-independent conversation interface prepared for future
-                  backend AI integration. No live AI model is connected in Phase 2.
+                  Explore the provider-independent assistant interface prepared for future backend
+                  AI integration.
                 </p>
               </div>
             </div>
@@ -268,9 +297,8 @@ export function DashboardPage() {
         </div>
       </section>
 
-      {/* ACCOUNT SNAPSHOT & PRIVACY OVERVIEW */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card className="space-y-5 lg:col-span-5">
+        <Card className="min-w-0 space-y-5 lg:col-span-5">
           <CardHeader>
             <CardTitle>Onboarding Checklist</CardTitle>
             <CardDescription>Derived strictly from your current account state.</CardDescription>
@@ -297,13 +325,13 @@ export function DashboardPage() {
                 to: '/profile',
               },
               {
-                done: requiredConsentsGranted.granted === requiredConsentsGranted.total,
-                label: 'Required policy acknowledgements active',
-                to: '/privacy-consents',
+                done: user.is_verified,
+                label: 'Email address verified',
+                to: '/settings',
               },
               {
-                done: latestByType.get('health_data_notice')?.granted === true,
-                label: 'Optional future health data notice reviewed',
+                done: requiredConsentsGranted.granted === requiredConsentsGranted.total,
+                label: 'Required policy acknowledgements active',
                 to: '/privacy-consents',
               },
             ].map((item) => (
@@ -335,12 +363,13 @@ export function DashboardPage() {
           </ul>
         </Card>
 
-        <Card className="space-y-5 lg:col-span-7">
-          <div className="flex items-start justify-between gap-3">
-            <CardHeader>
+        <Card className="min-w-0 space-y-5 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <CardHeader className="min-w-0">
               <CardTitle>Privacy &amp; Consent Summary</CardTitle>
-              <CardDescription>
-                Live records retrieved from <code>GET /api/v1/users/me/consents</code>.
+              <CardDescription className="break-words">
+                Live records retrieved from{' '}
+                <code className="break-all">GET /api/v1/users/me/consents</code>.
               </CardDescription>
             </CardHeader>
             <Link
@@ -411,17 +440,87 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      {/* RECENT ACTIVITY (EXPLICITLY UNAVAILABLE — NO FAKE DATA) */}
-      <Card>
-        <CardHeader className="mb-4">
-          <CardTitle>Recent Activity</CardTitle>
-          <CardDescription>Security and workspace event timeline.</CardDescription>
-        </CardHeader>
-        <EmptyState
-          icon={<Activity className="h-5 w-5" />}
-          title="Activity feed endpoint not yet exposed"
-          description="While security audit events are recorded server-side in PostgreSQL, a user-facing activity history API is not part of the Phase 1 backend contract. No sample events are fabricated here."
-        />
+      {/* REAL SECURITY ACTIVITY FEED */}
+      <Card className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <CardHeader className="min-w-0">
+            <CardTitle>Recent Security Activity</CardTitle>
+            <CardDescription className="break-words">
+              Live events from <code className="break-all">GET /api/v1/users/me/activity</code>.
+            </CardDescription>
+          </CardHeader>
+          <Link
+            to="/settings"
+            className="shrink-0 text-xs font-semibold text-[var(--color-brand-primary)] hover:underline"
+          >
+            Security settings
+          </Link>
+        </div>
+
+        {activityLoading && (
+          <div className="space-y-2.5">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        )}
+
+        {activityError && (
+          <ErrorState
+            title="Could not load activity"
+            description={activityError}
+            onRetry={() => void loadActivity()}
+          />
+        )}
+
+        {!activityLoading && !activityError && activity.length === 0 && (
+          <EmptyState
+            icon={<Activity className="h-5 w-5" />}
+            title="No security events yet"
+            description="Sign-ins, preference changes, and consent decisions will appear here."
+          />
+        )}
+
+        {!activityLoading && !activityError && activity.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--color-border)] text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                  <th className="py-2 pr-3">Event</th>
+                  <th className="py-2 pr-3">Outcome</th>
+                  <th className="py-2">Occurred (UTC)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activity.map((event) => (
+                  <tr
+                    key={event.id}
+                    className="border-b border-[var(--color-border)] last:border-0"
+                  >
+                    <td className="py-2.5 pr-3 font-mono text-xs text-[var(--color-text-primary)]">
+                      {event.event_type}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <Badge
+                        variant={
+                          event.outcome === 'success'
+                            ? 'success'
+                            : event.outcome === 'denied'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                      >
+                        {event.outcome}
+                      </Badge>
+                    </td>
+                    <td className="py-2.5 font-mono text-xs text-[var(--color-text-muted)]">
+                      {formatUtcDateTime(event.occurred_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   );

@@ -37,6 +37,10 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+export function notifyUnauthorized(): void {
+  unauthorizedHandler?.();
+}
+
 function readCookie(name: string): string | null {
   if (typeof document === 'undefined') return null;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

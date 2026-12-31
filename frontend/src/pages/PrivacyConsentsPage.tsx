@@ -1,6 +1,6 @@
-import { ShieldCheck } from 'lucide-react';
+import { Download, ShieldCheck, Trash2, UserX } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Alert,
   Badge,
@@ -9,18 +9,23 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  Checkbox,
   ConfirmationDialog,
   EmptyState,
   ErrorState,
   PageHeader,
   Pagination,
+  PasswordInput,
+  Select,
   Skeleton,
   Switch,
   useToast,
 } from '../components/ui';
+import { useAuth } from '../hooks/useAuth';
 import { ApiError } from '../services/apiClient';
 import { authService } from '../services/authService';
 import type { ConsentRecord, ConsentType } from '../types/auth';
+import type { DataExportMetadata } from '../types/phase3';
 import {
   CONSENT_CATALOG,
   CONSENT_LABELS,
@@ -36,43 +41,75 @@ interface PendingWithdrawal {
 }
 
 export function PrivacyConsentsPage() {
+  const { clearSessionLocally } = useAuth();
   const { showToast } = useToast();
-  const [records, setRecords] = useState<ConsentRecord[]>([]);
+  const location = useLocation();
+
+  const [allLatest, setAllLatest] = useState<ConsentRecord[]>([]);
+  const [historyItems, setHistoryItems] = useState<ConsentRecord[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [filterType, setFilterType] = useState<ConsentType | ''>('');
+  const [filterGranted, setFilterGranted] = useState<'true' | 'false' | ''>('');
+  const [page, setPage] = useState(1);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyType, setBusyType] = useState<ConsentType | null>(null);
   const [pendingWithdrawal, setPendingWithdrawal] = useState<PendingWithdrawal | null>(null);
-  const [page, setPage] = useState(1);
 
-  const loadConsents = useCallback(async (signal?: AbortSignal) => {
+  // Data export state
+  const [latestExport, setLatestExport] = useState<DataExportMetadata | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+
+  // Account deactivation state
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivatePassword, setDeactivatePassword] = useState('');
+  const [deactivateConfirm, setDeactivateConfirm] = useState(false);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [deactivateBusy, setDeactivateBusy] = useState(false);
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await authService.listConsents(signal);
-      setRecords(data);
+      const [latestRows, histRes] = await Promise.all([
+        authService.listConsents(signal),
+        authService.listConsentHistory(
+          {
+            consentType: filterType,
+            granted: filterGranted,
+            page,
+            pageSize: PAGE_SIZE,
+          },
+          signal,
+        ),
+      ]);
+      setAllLatest(latestRows);
+      setHistoryItems(histRes.items);
+      setHistoryTotal(histRes.total);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError(err instanceof ApiError ? err.message : 'Unable to load consent records.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filterType, filterGranted, page]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadConsents(controller.signal);
+    void loadData(controller.signal);
     return () => controller.abort();
-  }, [loadConsents]);
+  }, [loadData]);
 
   const latestByType = useMemo(() => {
     const map = new Map<ConsentType, ConsentRecord>();
-    for (const row of records) {
+    for (const row of allLatest) {
       if (!map.has(row.consent_type)) {
         map.set(row.consent_type, row);
       }
     }
     return map;
-  }, [records]);
+  }, [allLatest]);
 
   const submitConsentChange = async (consentType: ConsentType, granted: boolean) => {
     setBusyType(consentType);
@@ -82,11 +119,11 @@ export function PrivacyConsentsPage() {
         policy_version: CURRENT_POLICY_VERSION,
         granted,
       });
-      setRecords((prev) => [created, ...prev]);
       setPage(1);
+      await loadData();
       showToast({
         title: granted ? 'Consent recorded' : 'Withdrawal recorded',
-        description: `${CONSENT_LABELS[consentType]} (v${created.policy_version}) saved to your append-only audit log.`,
+        description: `${CONSENT_LABELS[consentType]} (v${created.policy_version}) appended to your audit log.`,
         variant: 'success',
       });
     } catch (err) {
@@ -101,23 +138,108 @@ export function PrivacyConsentsPage() {
     }
   };
 
-  const pagedRecords = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return records.slice(start, start + PAGE_SIZE);
-  }, [records, page]);
+  const handleCreateExport = async () => {
+    setExportBusy(true);
+    try {
+      const created = await authService.createDataExport();
+      setLatestExport(created);
+      showToast({
+        title: 'Data export ready',
+        description: `JSON snapshot (${created.byte_size} bytes) expires at ${formatUtcDateTime(created.expires_at)}.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      showToast({
+        title: 'Export failed',
+        description: err instanceof ApiError ? err.message : 'Unable to create data export.',
+        variant: 'error',
+      });
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleDownloadExport = async () => {
+    if (!latestExport) return;
+    setExportBusy(true);
+    try {
+      const blob = await authService.downloadDataExport(latestExport.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `veer-ai-export-${latestExport.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast({ title: 'Download started', variant: 'info' });
+    } catch (err) {
+      showToast({
+        title: 'Download failed',
+        description: err instanceof Error ? err.message : 'Unable to download export.',
+        variant: 'error',
+      });
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleDeleteExport = async () => {
+    if (!latestExport) return;
+    setExportBusy(true);
+    try {
+      await authService.deleteDataExport(latestExport.id);
+      setLatestExport(null);
+      showToast({ title: 'Export deleted', variant: 'info' });
+    } catch (err) {
+      showToast({
+        title: 'Delete failed',
+        description: err instanceof ApiError ? err.message : 'Unable to delete export.',
+        variant: 'error',
+      });
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const handleConfirmDeactivate = async () => {
+    setDeactivateError(null);
+    if (!deactivatePassword) {
+      setDeactivateError('Enter your current password to confirm.');
+      return;
+    }
+    if (!deactivateConfirm) {
+      setDeactivateError('Check the confirmation box before deactivating.');
+      return;
+    }
+
+    setDeactivateBusy(true);
+    try {
+      await authService.deactivateAccount({
+        current_password: deactivatePassword,
+        confirm: true,
+        reason: 'user_requested',
+      });
+      setDeactivateOpen(false);
+      clearSessionLocally(location.pathname);
+    } catch (err) {
+      setDeactivateError(
+        err instanceof ApiError ? err.message : 'Unable to deactivate account right now.',
+      );
+    } finally {
+      setDeactivateBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-8 animate-fade-in">
       <PageHeader
         title="Privacy & Consents"
-        description="Inspect and update your explicit consent decisions. Every update appends a new UTC-timestamped record — previous decisions are never silently overwritten."
-        breadcrumbs={[
-          { label: 'Workspace', to: '/dashboard' },
-          { label: 'Privacy & Consents' },
-        ]}
+        description="Inspect consent decisions, filter your immutable server-side history, export account data, or deactivate your account."
+        breadcrumbs={[{ label: 'Workspace', to: '/dashboard' }, { label: 'Privacy & Consents' }]}
       />
 
-      <Alert variant="info" title="Data Minimization Guarantee (Phase 2)">
+      <Alert variant="info" title="Data Minimization Guarantee (Phase 3)">
         No medical documents, lab values, or diagnoses are collected or processed yet. Optional
         notices are never preselected.
       </Alert>
@@ -133,7 +255,7 @@ export function PrivacyConsentsPage() {
         <ErrorState
           title="Unable to retrieve consent status"
           description={error}
-          onRetry={() => void loadConsents()}
+          onRetry={() => void loadData()}
         />
       )}
 
@@ -187,29 +309,27 @@ export function PrivacyConsentsPage() {
                             ? `Last recorded: ${formatUtcDateTime(latest.recorded_at)}`
                             : 'No decision recorded yet.'}
                         </span>
-                        <div className="flex items-center gap-2">
-                          {isGranted ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() =>
-                                setPendingWithdrawal({ consentType: item.type, title: item.title })
-                              }
-                            >
-                              Record withdrawal
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              loading={isBusy}
-                              onClick={() => void submitConsentChange(item.type, true)}
-                            >
-                              Accept v{CURRENT_POLICY_VERSION}
-                            </Button>
-                          )}
-                        </div>
+                        {isGranted ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() =>
+                              setPendingWithdrawal({ consentType: item.type, title: item.title })
+                            }
+                          >
+                            Record withdrawal
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            loading={isBusy}
+                            onClick={() => void submitConsentChange(item.type, true)}
+                          >
+                            Accept v{CURRENT_POLICY_VERSION}
+                          </Button>
+                        )}
                       </div>
                     ) : (
                       <Switch
@@ -230,20 +350,54 @@ export function PrivacyConsentsPage() {
             })}
           </section>
 
-          <Card className="space-y-4">
-            <CardHeader>
-              <CardTitle>Append-Only Consent Audit History</CardTitle>
-              <CardDescription>
-                Chronological ledger of consent decisions recorded by the backend (v
-                {CURRENT_POLICY_VERSION}).
-              </CardDescription>
-            </CardHeader>
+          {/* SERVER-SIDE PAGINATED & FILTERABLE HISTORY */}
+          <Card className="min-w-0 space-y-4">
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <CardHeader className="min-w-0">
+                <CardTitle>Append-Only Consent Audit History</CardTitle>
+                <CardDescription className="break-words">
+                  Retrieved from{' '}
+                  <code className="break-all">GET /api/v1/users/me/consents/history</code> (v
+                  {CURRENT_POLICY_VERSION}).
+                </CardDescription>
+              </CardHeader>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label="Filter policy"
+                  value={filterType}
+                  onChange={(e) => {
+                    setFilterType(e.target.value as ConsentType | '');
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '', label: 'All policies' },
+                    { value: 'terms_of_service', label: 'Terms of Service' },
+                    { value: 'privacy_policy', label: 'Privacy Policy' },
+                    { value: 'ai_disclaimer', label: 'Non-Diagnostic AI Disclaimer' },
+                    { value: 'health_data_notice', label: 'Future Health Data Notice' },
+                  ]}
+                />
+                <Select
+                  label="Filter status"
+                  value={filterGranted}
+                  onChange={(e) => {
+                    setFilterGranted(e.target.value as 'true' | 'false' | '');
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '', label: 'All decisions' },
+                    { value: 'true', label: 'Granted' },
+                    { value: 'false', label: 'Withdrawn' },
+                  ]}
+                />
+              </div>
+            </div>
 
-            {records.length === 0 ? (
+            {historyItems.length === 0 ? (
               <EmptyState
                 icon={<ShieldCheck className="h-5 w-5" />}
-                title="No history entries"
-                description="Use the policy controls above to record a consent decision."
+                title="No matching history entries"
+                description="Adjust filters above or record a new consent decision."
               />
             ) : (
               <>
@@ -259,7 +413,7 @@ export function PrivacyConsentsPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {pagedRecords.map((row) => (
+                      {historyItems.map((row) => (
                         <tr
                           key={row.id}
                           className="border-b border-[var(--color-border)] last:border-0"
@@ -289,12 +443,83 @@ export function PrivacyConsentsPage() {
 
                 <Pagination
                   currentPage={page}
-                  totalItems={records.length}
+                  totalItems={historyTotal}
                   pageSize={PAGE_SIZE}
                   onPageChange={setPage}
                 />
               </>
             )}
+          </Card>
+
+          {/* PERSONAL DATA EXPORT */}
+          <Card className="space-y-4">
+            <CardHeader>
+              <CardTitle>Personal Data Export (JSON)</CardTitle>
+              <CardDescription>
+                Generate a time-bounded snapshot of your profile, preferences, consents, session
+                metadata, and security activity. Excludes password hashes and token secrets.
+              </CardDescription>
+            </CardHeader>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                variant="outline"
+                loading={exportBusy}
+                leftIcon={<Download className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => void handleCreateExport()}
+              >
+                Generate JSON export
+              </Button>
+              {latestExport && (
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={exportBusy}
+                    onClick={() => void handleDownloadExport()}
+                  >
+                    Download ({latestExport.byte_size} bytes)
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={exportBusy}
+                    leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => void handleDeleteExport()}
+                  >
+                    Delete export
+                  </Button>
+                  <span className="text-xs text-[var(--color-text-muted)]">
+                    Expires {formatUtcDateTime(latestExport.expires_at)}
+                  </span>
+                </>
+              )}
+            </div>
+          </Card>
+
+          {/* ACCOUNT DEACTIVATION */}
+          <Card className="space-y-4 border-[var(--color-danger-border)]">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-[var(--color-danger-text)]">
+                <UserX className="h-5 w-5" aria-hidden="true" />
+                Deactivate Account
+              </CardTitle>
+              <CardDescription>
+                Reversibly deactivates your account, revokes all active sessions immediately, and
+                preserves immutable audit and consent records.
+              </CardDescription>
+            </CardHeader>
+            <div>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  setDeactivateError(null);
+                  setDeactivatePassword('');
+                  setDeactivateConfirm(false);
+                  setDeactivateOpen(true);
+                }}
+              >
+                Deactivate my account
+              </Button>
+            </div>
           </Card>
         </>
       )}
@@ -308,12 +533,40 @@ export function PrivacyConsentsPage() {
           }
         }}
         title={`Withdraw ${pendingWithdrawal?.title ?? 'consent'}?`}
-        description="This policy is marked required for full platform participation. Withdrawing records an auditable withdrawal entry immediately; note that automated account deletion is not yet available."
+        description="This policy is marked required for full platform participation. Withdrawing appends an auditable withdrawal entry immediately."
         confirmLabel="Record withdrawal"
         cancelLabel="Cancel"
         variant="danger"
         loading={Boolean(busyType)}
       />
+
+      <ConfirmationDialog
+        open={deactivateOpen}
+        onClose={() => setDeactivateOpen(false)}
+        onConfirm={() => void handleConfirmDeactivate()}
+        title="Confirm account deactivation"
+        description="All active sessions will be revoked and sign-in disabled until reactivated by an authorized administrator."
+        confirmLabel="Deactivate account"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deactivateBusy}
+      >
+        <div className="space-y-3 pt-1">
+          {deactivateError && <Alert variant="error">{deactivateError}</Alert>}
+          <PasswordInput
+            label="Current password"
+            autoComplete="current-password"
+            value={deactivatePassword}
+            onChange={(e) => setDeactivatePassword(e.target.value)}
+            required
+          />
+          <Checkbox
+            checked={deactivateConfirm}
+            onChange={(e) => setDeactivateConfirm(e.target.checked)}
+            label="I understand this will deactivate my account and sign me out everywhere."
+          />
+        </div>
+      </ConfirmationDialog>
     </div>
   );
 }

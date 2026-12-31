@@ -8,6 +8,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [signedOutFromPath, setSignedOutFromPath] = useState<string | null>(null);
   const statusRef = useRef<AuthStatus>('loading');
 
   useEffect(() => {
@@ -28,6 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearSessionExpired = useCallback(() => {
     setSessionExpired(false);
+  }, []);
+
+  const clearSignedOutRedirect = useCallback(() => {
+    setSignedOutFromPath(null);
   }, []);
 
   const refreshUser = useCallback(async (signal?: AbortSignal): Promise<User | null> => {
@@ -67,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user);
     setStatus('authenticated');
     setSessionExpired(false);
+    setSignedOutFromPath(null);
     return session.user;
   }, []);
 
@@ -75,10 +81,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user);
     setStatus('authenticated');
     setSessionExpired(false);
+    setSignedOutFromPath(null);
     return session.user;
   }, []);
 
-  const logout = useCallback(async (): Promise<void> => {
+  const logout = useCallback(async (fromPath?: string): Promise<void> => {
     try {
       await authService.logout();
     } finally {
@@ -86,7 +93,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatus('unauthenticated');
       setSessionExpired(false);
+      setSignedOutFromPath(fromPath ?? null);
     }
+  }, []);
+
+  const clearSessionLocally = useCallback((fromPath?: string): void => {
+    setCsrfToken(null);
+    setUser(null);
+    setStatus('unauthenticated');
+    setSessionExpired(false);
+    setSignedOutFromPath(fromPath ?? null);
   }, []);
 
   const updateProfile = useCallback(async (payload: ProfileUpdatePayload): Promise<User> => {
@@ -101,10 +117,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       status,
       sessionExpired,
+      signedOutFromPath,
       clearSessionExpired,
+      clearSignedOutRedirect,
       login,
       register,
       logout,
+      clearSessionLocally,
       updateProfile,
       refreshUser: () => refreshUser(),
     }),
@@ -112,10 +131,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       status,
       sessionExpired,
+      signedOutFromPath,
       clearSessionExpired,
+      clearSignedOutRedirect,
       login,
       register,
       logout,
+      clearSessionLocally,
       updateProfile,
       refreshUser,
     ],
