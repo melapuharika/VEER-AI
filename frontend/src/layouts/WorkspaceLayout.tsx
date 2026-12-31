@@ -169,7 +169,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
             >
               <BrandLogo compact={collapsed} />
             </Link>
-            {!collapsed && <Badge variant="blue">Phase 3</Badge>}
+            {!collapsed && <Badge variant="blue">Phase 4</Badge>}
           </div>
 
           <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-3">
@@ -380,7 +380,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
 
           <footer className="border-t border-[var(--color-border)] bg-white px-4 py-4 text-xs text-[var(--color-text-muted)] sm:px-6">
             <div className="mx-auto flex max-w-[var(--container-xl)] flex-col items-center justify-between gap-2 sm:flex-row">
-              <p>VEER AI · Secure Account Workspace (Phase 3)</p>
+              <p>VEER AI · Secure Account &amp; Document Workspace (Phase 4)</p>
               <div className="flex items-center gap-4">
                 <Link to="/privacy" className="hover:text-[var(--color-brand-primary)] hover:underline">
                   Privacy

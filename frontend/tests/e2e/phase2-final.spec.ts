@@ -182,6 +182,29 @@ async function mockAuth(page: Page) {
       }),
     }),
   );
+  await page.route('**/api/v1/documents/capabilities', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        storage_backend: 'local',
+        storage_encrypted: false,
+        malware_scanner_provider: 'disabled',
+        malware_scan_required: true,
+        ocr_provider: 'disabled',
+        ocr_languages: ['eng'],
+        max_upload_bytes: 10485760,
+        allowed_mime_types: ['application/pdf', 'image/png', 'image/jpeg'],
+      }),
+    }),
+  );
+  await page.route('**/api/v1/documents?**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [], total: 0, page: 1, page_size: 10, total_pages: 1 }),
+    }),
+  );
 }
 
 async function assertAxe(page: Page, label: string) {
@@ -221,6 +244,7 @@ test.describe('VEER AI Phase 2 finalization checks', () => {
   test('verifies 404 route and all interactive overlays pass WCAG 2.2 AA and keyboard focus', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 

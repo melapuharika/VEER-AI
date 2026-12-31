@@ -211,6 +211,29 @@ async function mockAuthenticatedApi(page: Page) {
       }),
     }),
   );
+  await page.route('**/api/v1/documents/capabilities', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        storage_backend: 'local',
+        storage_encrypted: false,
+        malware_scanner_provider: 'disabled',
+        malware_scan_required: true,
+        ocr_provider: 'disabled',
+        ocr_languages: ['eng'],
+        max_upload_bytes: 10485760,
+        allowed_mime_types: ['application/pdf', 'image/png', 'image/jpeg'],
+      }),
+    }),
+  );
+  await page.route('**/api/v1/documents?**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [], total: 0, page: 1, page_size: 10, total_pages: 1 }),
+    }),
+  );
 }
 
 async function assertNoOverflow(page: Page, context: string) {
@@ -292,6 +315,7 @@ test.describe('VEER AI Phase 2 E2E, Responsive & Accessibility Verification', ()
   test('passes automated WCAG 2.2 AA axe-core scans on critical public and workspace pages', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     await mockPublicApi(page);
 

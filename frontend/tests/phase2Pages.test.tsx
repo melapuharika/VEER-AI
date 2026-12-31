@@ -281,14 +281,35 @@ describe('Phase 2 pages, security, and integrations', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/session expired/i);
   });
 
-  it('keeps Documents workspace honest with zero fake uploads', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
-      String(input).endsWith('/auth/me') ? jsonResponse(MOCK_USER) : jsonResponse({}, 404),
-    );
+  it('gates Documents uploads behind consent with honest pipeline capabilities', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) return jsonResponse(MOCK_USER);
+      if (url.endsWith('/documents/capabilities')) {
+        return jsonResponse({
+          storage_backend: 'local',
+          storage_encrypted: false,
+          malware_scanner_provider: 'disabled',
+          malware_scan_required: true,
+          ocr_provider: 'disabled',
+          ocr_languages: ['eng'],
+          max_upload_bytes: 10485760,
+          allowed_mime_types: ['application/pdf', 'image/png', 'image/jpeg'],
+        });
+      }
+      if (url.endsWith('/users/me/consents')) return jsonResponse([]);
+      if (url.includes('/documents?')) {
+        return jsonResponse({ items: [], total: 0, page: 1, page_size: 10, total_pages: 1 });
+      }
+      return jsonResponse({}, 404);
+    });
 
     renderApp('/documents');
-    expect(await screen.findByText(/no medical documents stored/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /upload unavailable in phase 2/i })).toBeDisabled();
+    expect(await screen.findByText(/no documents uploaded yet/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/future health data notice required before upload/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /upload to quarantine/i })).toBeDisabled();
   });
 
   it('keeps AI Assistant fail-closed without fabricating model replies', async () => {
