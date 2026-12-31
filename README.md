@@ -4,7 +4,7 @@
 
 > **Safety Boundary:** VEER AI is **not** an autonomous diagnostic system, does **not** replace licensed medical professionals, does **not** prescribe medication, and does **not** fabricate medical information.
 >
-> **Current Phase:** **Phase 3 — Backend & Database Expansion (ACCEPTED on `feat/phase-3-backend`).** Includes persistent user preferences, credential lifecycle, session/activity management, paginated consent history, reversible account deactivation, bounded JSON exports, optional Redis rate limiting, and live workspace integration. Clinical document uploads/OCR (Phase 4) and live Nebius + NVIDIA AI inference (Phase 5+) remain deferred.
+> **Current Phase:** **Phase 4 — Document Intelligence Foundation (`feat/phase-4-document-intelligence`, CONDITIONALLY ACCEPTED pending live external runtimes).** Adds consent-gated document uploads, magic-byte validation, fail-closed quarantine & malware scanning (`ClamAV` TCP/CLI adapters), opt-in `Tesseract` OCR adapter, optional S3-compatible encrypted storage adapter (`AWS S3`/`MinIO`), bounded atomic-lease worker, Alembic migrations `0005`–`0006`, and real `DocumentsPage` integration. Live Nebius + NVIDIA AI inference remains deferred to Phase 5+.
 
 ## Technology Stack
 
@@ -43,6 +43,9 @@ Key documentation:
 - [Phase 3 Final Acceptance Matrix](docs/phase-3/PHASE_3_FINAL_ACCEPTANCE_MATRIX.md)
 - [Phase 3 API Inventory](docs/phase-3/PHASE_3_API_INVENTORY.md)
 - [Phase 3 Independent Audit](docs/phase-3/PHASE_3_FINAL_INDEPENDENT_AUDIT.md)
+- [Phase 4 Final Acceptance Matrix](docs/phase-4/PHASE_4_FINAL_ACCEPTANCE_MATRIX.md)
+- [Phase 4 API Inventory](docs/phase-4/PHASE_4_API_INVENTORY.md)
+- [Phase 4 Independent Audit](docs/phase-4/PHASE_4_INDEPENDENT_AUDIT.md)
 
 ## Prerequisites
 
