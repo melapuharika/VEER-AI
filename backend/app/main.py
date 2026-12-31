@@ -21,9 +21,10 @@ from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.security.password import PasswordService
 from app.services.ai_provider import AIProvider, DisabledAIProvider
-from app.services.document_storage import DocumentStorage, LocalQuarantinedStorage
+from app.services.document_storage import DocumentStorage, build_document_storage
 from app.services.email_service import EmailSender, UnconfiguredEmailSender
-from app.services.ocr_provider import DisabledOCRProvider, OCRProvider
+from app.services.malware_scanner import MalwareScanner, build_malware_scanner
+from app.services.ocr_provider import OCRProvider, build_ocr_provider
 
 logger = get_logger(__name__)
 
@@ -35,6 +36,7 @@ def create_app(
     ai_provider: AIProvider | None = None,
     email_sender: EmailSender | None = None,
     document_storage: DocumentStorage | None = None,
+    malware_scanner: MalwareScanner | None = None,
     ocr_provider: OCRProvider | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI application instance."""
@@ -50,10 +52,9 @@ def create_app(
     resolved_limiter = rate_limiter or build_rate_limiter(resolved_settings)
     resolved_ai_provider = ai_provider or DisabledAIProvider()
     resolved_email_sender = email_sender or UnconfiguredEmailSender()
-    resolved_storage = document_storage or LocalQuarantinedStorage(
-        resolved_settings.document_storage_root
-    )
-    resolved_ocr = ocr_provider or DisabledOCRProvider()
+    resolved_storage = document_storage or build_document_storage(resolved_settings)
+    resolved_scanner = malware_scanner or build_malware_scanner(resolved_settings)
+    resolved_ocr = ocr_provider or build_ocr_provider(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -94,6 +95,7 @@ def create_app(
     app.state.ai_provider = resolved_ai_provider
     app.state.email_sender = resolved_email_sender
     app.state.document_storage = resolved_storage
+    app.state.malware_scanner = resolved_scanner
     app.state.ocr_provider = resolved_ocr
 
     # Middleware runs LIFO (last added wraps outermost).

@@ -22,22 +22,30 @@ class DocumentRepository:
         user_id: uuid.UUID,
         original_filename: str,
         storage_key: str,
+        storage_backend: str,
+        storage_encrypted: bool,
         content_type: str,
         byte_size: int,
         sha256_hex: str,
         quarantine_status: str,
+        malware_status: str,
         ocr_status: str,
+        max_processing_attempts: int = 3,
     ) -> MedicalDocument:
         doc = MedicalDocument(
             id=document_id,
             user_id=user_id,
             original_filename=original_filename,
             storage_key=storage_key,
+            storage_backend=storage_backend,
+            storage_encrypted=storage_encrypted,
             content_type=content_type,
             byte_size=byte_size,
             sha256_hex=sha256_hex,
             quarantine_status=quarantine_status,
+            malware_status=malware_status,
             ocr_status=ocr_status,
+            max_processing_attempts=max_processing_attempts,
         )
         self._db.add(doc)
         self._db.flush()

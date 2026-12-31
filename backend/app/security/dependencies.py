@@ -32,6 +32,7 @@ from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 from app.services.document_storage import DocumentStorage
 from app.services.email_service import EmailSender
+from app.services.malware_scanner import MalwareScanner
 from app.services.ocr_provider import OCRProvider
 
 
@@ -72,6 +73,11 @@ def get_email_sender(request: Request) -> EmailSender:
 def get_document_storage(request: Request) -> DocumentStorage:
     storage: DocumentStorage = request.app.state.document_storage
     return storage
+
+
+def get_malware_scanner(request: Request) -> MalwareScanner:
+    scanner: MalwareScanner = request.app.state.malware_scanner
+    return scanner
 
 
 def get_ocr_provider(request: Request) -> OCRProvider:

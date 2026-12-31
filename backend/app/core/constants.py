@@ -19,7 +19,16 @@ ALLOWED_THEMES = ("system", "light", "dark")
 ALLOWED_READING_DENSITIES = ("comfortable", "compact")
 ALLOWED_DOCUMENT_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
 ALLOWED_QUARANTINE_STATUSES = ("quarantined", "clean", "rejected")
-ALLOWED_OCR_STATUSES = ("deferred", "pending", "completed", "failed")
+ALLOWED_MALWARE_STATUSES = (
+    "unscanned",
+    "scanning",
+    "clean",
+    "infected",
+    "scan_unavailable",
+    "scan_error",
+)
+ALLOWED_OCR_STATUSES = ("deferred", "pending", "processing", "completed", "failed", "rejected")
+ALLOWED_STORAGE_BACKENDS = ("local", "s3")
 
 CURRENT_POLICY_VERSION = "1.0.0"
 
@@ -45,6 +54,11 @@ AUDIT_USER_DATA_EXPORT_CREATED = "user.data_export.created"
 AUDIT_USER_DATA_EXPORT_DOWNLOADED = "user.data_export.downloaded"
 AUDIT_USER_DATA_EXPORT_DELETED = "user.data_export.deleted"
 AUDIT_DOCUMENT_UPLOADED = "document.uploaded"
+AUDIT_DOCUMENT_SCANNED = "document.malware_scanned"
+AUDIT_DOCUMENT_OCR_COMPLETED = "document.ocr_completed"
+AUDIT_DOCUMENT_OCR_FAILED = "document.ocr_failed"
+AUDIT_DOCUMENT_DOWNLOADED = "document.downloaded"
+AUDIT_DOCUMENT_PROCESS_REQUESTED = "document.process_requested"
 AUDIT_DOCUMENT_DELETED = "document.deleted"
 AUDIT_AUTHZ_DENIED = "authz.denied"
 
@@ -73,6 +87,13 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "document_id",
         "content_type",
         "ocr_status",
+        "malware_status",
+        "quarantine_status",
+        "scanner_provider",
+        "ocr_provider",
+        "storage_backend",
+        "ocr_error_code",
+        "attempt",
     }
 )
 
