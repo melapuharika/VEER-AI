@@ -60,6 +60,9 @@ AUDIT_DOCUMENT_OCR_FAILED = "document.ocr_failed"
 AUDIT_DOCUMENT_DOWNLOADED = "document.downloaded"
 AUDIT_DOCUMENT_PROCESS_REQUESTED = "document.process_requested"
 AUDIT_DOCUMENT_DELETED = "document.deleted"
+AUDIT_AI_CHAT_COMPLETED = "ai.chat.completed"
+AUDIT_AI_CHAT_FAILED = "ai.chat.failed"
+AUDIT_AI_CHAT_BLOCKED = "ai.chat.blocked"
 AUDIT_AUTHZ_DENIED = "authz.denied"
 
 # Strict allowlist of keys permitted inside AuditEvent.metadata_json so
@@ -94,6 +97,19 @@ ALLOWED_AUDIT_METADATA_KEYS = frozenset(
         "storage_backend",
         "ocr_error_code",
         "attempt",
+        "ai_provider",
+        "model_id",
+        "ai_mode",
+        "ai_language",
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens",
+        "latency_ms",
+        "ai_status",
+        "document_count",
+        "safety_flag",
+        "retry_count",
+        "finish_reason",
     }
 )
 
@@ -111,6 +127,7 @@ SENSITIVE_FIELD_NAMES = frozenset(
         "session_token",
         "csrf_token",
         "api_key",
+        "x-api-key",
         "nebius_api_key",
         "authorization",
         "cookie",

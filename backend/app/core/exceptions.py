@@ -80,7 +80,33 @@ class ServiceUnavailableError(AppError):
 class AIProviderNotConfiguredError(AppError):
     def __init__(self) -> None:
         super().__init__(
-            "AI inference provider is not configured in Phase 1.",
+            "AI inference provider is not configured on this server.",
             code="ai_provider_not_configured",
             status_code=503,
         )
+
+
+class AIProviderTimeoutError(AppError):
+    def __init__(self, message: str = "AI provider request timed out. Please retry.") -> None:
+        super().__init__(message, code="ai_provider_timeout", status_code=504)
+
+
+class AIProviderRateLimitError(AppError):
+    def __init__(self, retry_after_seconds: int = 10) -> None:
+        super().__init__(
+            "AI provider rate limit reached. Please wait briefly and retry.",
+            code="ai_provider_rate_limited",
+            status_code=429,
+            headers={"Retry-After": str(max(1, retry_after_seconds))},
+        )
+
+
+class AIProviderError(AppError):
+    def __init__(
+        self,
+        message: str = "AI provider could not complete the request. Please try again.",
+        *,
+        code: str = "ai_provider_error",
+        status_code: int = 502,
+    ) -> None:
+        super().__init__(message, code=code, status_code=status_code)

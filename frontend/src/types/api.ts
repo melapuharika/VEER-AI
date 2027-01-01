@@ -29,7 +29,7 @@ export interface ReadinessResponse {
   version: string;
   checks: {
     database: 'ok' | 'unavailable';
-    ai_provider: 'disabled_phase_1';
+    ai_provider: 'disabled_phase_1' | 'configured_nebius' | 'misconfigured';
   };
   timestamp: string;
 }

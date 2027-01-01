@@ -85,6 +85,27 @@ class DocumentRepository:
         items = list(self._db.execute(stmt).scalars().all())
         return items, total
 
+    def list_clean_with_ocr_for_user(
+        self,
+        user_id: uuid.UUID,
+        *,
+        limit: int = 5,
+    ) -> list[MedicalDocument]:
+        stmt = (
+            select(MedicalDocument)
+            .where(
+                MedicalDocument.user_id == user_id,
+                MedicalDocument.deleted_at.is_(None),
+                MedicalDocument.quarantine_status == "clean",
+                MedicalDocument.malware_status == "clean",
+                MedicalDocument.ocr_status == "completed",
+                MedicalDocument.ocr_extracted_text.is_not(None),
+            )
+            .order_by(MedicalDocument.created_at.desc(), MedicalDocument.id.desc())
+            .limit(limit)
+        )
+        return list(self._db.execute(stmt).scalars().all())
+
     def mark_deleted(self, doc: MedicalDocument, *, when: datetime) -> None:
         doc.deleted_at = when
         self._db.add(doc)

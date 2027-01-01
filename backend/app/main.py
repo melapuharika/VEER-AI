@@ -20,7 +20,7 @@ from app.middleware.access_log import AccessLogMiddleware
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.security.password import PasswordService
-from app.services.ai_provider import AIProvider, DisabledAIProvider
+from app.services.ai_provider import AIProvider, build_ai_provider
 from app.services.document_storage import DocumentStorage, build_document_storage
 from app.services.email_service import EmailSender, UnconfiguredEmailSender
 from app.services.malware_scanner import MalwareScanner, build_malware_scanner
@@ -50,7 +50,7 @@ def create_app(
     session_factory = build_session_factory(engine)
     password_service = PasswordService(resolved_settings)
     resolved_limiter = rate_limiter or build_rate_limiter(resolved_settings)
-    resolved_ai_provider = ai_provider or DisabledAIProvider()
+    resolved_ai_provider = ai_provider or build_ai_provider(resolved_settings)
     resolved_email_sender = email_sender or UnconfiguredEmailSender()
     resolved_storage = document_storage or build_document_storage(resolved_settings)
     resolved_scanner = malware_scanner or build_malware_scanner(resolved_settings)

@@ -124,12 +124,22 @@ class Settings(BaseSettings):
     argon2_memory_cost: int = Field(default=65536, ge=8192, le=1_048_576)
     argon2_parallelism: int = Field(default=4, ge=1, le=16)
 
-    # Future AI Provider boundary (strictly disabled in Phase 1)
+    # Phase 5 AI Provider integration (Nebius Token Factory + NVIDIA Nemotron)
+    # Disabled by default; never falls back to a mock provider.
     ai_provider_enabled: bool = False
     ai_provider_name: Literal["disabled", "nebius"] = "disabled"
     nebius_api_key: str | None = Field(default=None, repr=False)
     nebius_base_url: str | None = None
     nebius_model_id: str | None = None
+    ai_connect_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
+    ai_timeout_seconds: float = Field(default=30.0, ge=2.0, le=120.0)
+    ai_max_retries: int = Field(default=2, ge=0, le=4)
+    ai_retry_base_delay_seconds: float = Field(default=0.5, ge=0.05, le=5.0)
+    ai_max_input_chars: int = Field(default=12_000, ge=200, le=32_000)
+    ai_max_output_tokens: int = Field(default=1024, ge=64, le=4096)
+    ai_max_context_documents: int = Field(default=5, ge=1, le=10)
+    ai_max_doc_context_chars: int = Field(default=6_000, ge=500, le=24_000)
+    rate_limit_ai_chat_per_minute: int = Field(default=10, ge=1, le=120)
 
     # Phase 4 document ingestion, quarantined storage, malware scan & OCR boundaries
     document_storage_backend: Literal["local", "s3"] = "local"
@@ -256,6 +266,39 @@ class Settings(BaseSettings):
                         "S3_ENDPOINT_URL must use https:// (http:// requires non-production "
                         "S3_ALLOW_INSECURE_HTTP_DEV=true)."
                     )
+
+        if self.ai_provider_enabled:
+            if self.ai_provider_name != "nebius":
+                raise ValueError("AI_PROVIDER_NAME must be 'nebius' when AI_PROVIDER_ENABLED=true.")
+            api_key = (self.nebius_api_key or "").strip()
+            if not api_key:
+                raise ValueError("NEBIUS_API_KEY is required when AI_PROVIDER_ENABLED=true.")
+            lower_key = api_key.lower()
+            if self.environment == "production" and any(
+                marker in lower_key for marker in _INSECURE_SECRET_MARKERS
+            ):
+                raise ValueError("NEBIUS_API_KEY appears to contain a placeholder value.")
+
+            model_id = (self.nebius_model_id or "").strip()
+            if not model_id or "/" not in model_id or any(ch.isspace() for ch in model_id):
+                raise ValueError(
+                    "NEBIUS_MODEL_ID must be a verified non-empty provider/model identifier "
+                    "when AI_PROVIDER_ENABLED=true."
+                )
+
+            base_url = (self.nebius_base_url or "").strip()
+            if not base_url:
+                raise ValueError("NEBIUS_BASE_URL is required when AI_PROVIDER_ENABLED=true.")
+            parsed_ai = urlparse(base_url)
+            if parsed_ai.scheme != "https" or not parsed_ai.netloc:
+                raise ValueError("NEBIUS_BASE_URL must be a valid https:// URL.")
+            if parsed_ai.username or parsed_ai.password:
+                raise ValueError("NEBIUS_BASE_URL must not embed URL credentials.")
+            ai_host = (parsed_ai.hostname or "").lower()
+            if ai_host in {"169.254.169.254", "metadata.google.internal", "metadata.internal"}:
+                raise ValueError("NEBIUS_BASE_URL must not target cloud metadata endpoints.")
+            if self.environment == "production" and ai_host in {"localhost", "127.0.0.1", "::1"}:
+                raise ValueError("NEBIUS_BASE_URL must not target loopback hosts in production.")
 
         if self.environment == "production":
             if self.s3_allow_insecure_http_dev:

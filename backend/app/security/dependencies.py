@@ -28,6 +28,7 @@ from app.models.user import User
 from app.security.csrf import verify_session_bound_csrf
 from app.security.password import PasswordService
 from app.security.session import hash_ip_address, sanitize_user_agent
+from app.services.ai_provider import AIProvider
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 from app.services.document_storage import DocumentStorage
@@ -63,6 +64,11 @@ def get_password_service(request: Request) -> PasswordService:
 def get_rate_limiter(request: Request) -> RateLimiter:
     limiter: RateLimiter = request.app.state.rate_limiter
     return limiter
+
+
+def get_ai_provider(request: Request) -> AIProvider:
+    provider: AIProvider = request.app.state.ai_provider
+    return provider
 
 
 def get_email_sender(request: Request) -> EmailSender:
