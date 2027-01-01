@@ -24,12 +24,19 @@ class AIMetricsResponse(BaseModel):
     total_requests: int
     total_successes: int
     total_failures: int
+    total_cancelled: int = 0
     total_retries: int
     total_prompt_tokens: int
     total_completion_tokens: int
     last_latency_ms: int | None = None
+    avg_latency_ms: int | None = None
+    p50_latency_ms: int | None = None
+    p95_latency_ms: int | None = None
+    latency_window_size: int = 0
     last_status: str | None = None
     last_error_code: str | None = None
+    process_started_at: str | None = None
+    error_counts_by_code: dict[str, int] = Field(default_factory=dict)
 
 
 class AIStatusResponse(BaseModel):
@@ -55,10 +62,10 @@ class AIStatusResponse(BaseModel):
 class AIChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    prompt: str = Field(..., min_length=1, max_length=12_000)
+    prompt: str = Field(..., min_length=1, max_length=32_000)
     mode: AIMode = "general_education"
     language: AILanguage = "en"
-    document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=5)
+    document_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10)
 
 
 class AISourceExcerpt(BaseModel):

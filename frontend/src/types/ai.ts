@@ -19,12 +19,19 @@ export interface AIMetrics {
   total_requests: number;
   total_successes: number;
   total_failures: number;
+  total_cancelled?: number;
   total_retries: number;
   total_prompt_tokens: number;
   total_completion_tokens: number;
   last_latency_ms: number | null;
+  avg_latency_ms?: number | null;
+  p50_latency_ms?: number | null;
+  p95_latency_ms?: number | null;
+  latency_window_size?: number;
   last_status: string | null;
   last_error_code: string | null;
+  process_started_at?: string | null;
+  error_counts_by_code?: Record<string, number>;
 }
 
 export interface AIStatusResponse {

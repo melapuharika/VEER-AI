@@ -280,9 +280,13 @@ class Settings(BaseSettings):
                 raise ValueError("NEBIUS_API_KEY appears to contain a placeholder value.")
 
             model_id = (self.nebius_model_id or "").strip()
-            if not model_id or "/" not in model_id or any(ch.isspace() for ch in model_id):
+            if (
+                not model_id
+                or "/" not in model_id
+                or any(ord(ch) < 33 or ord(ch) > 126 for ch in model_id)
+            ):
                 raise ValueError(
-                    "NEBIUS_MODEL_ID must be a verified non-empty provider/model identifier "
+                    "NEBIUS_MODEL_ID must be a verified non-empty ASCII provider/model identifier "
                     "when AI_PROVIDER_ENABLED=true."
                 )
 

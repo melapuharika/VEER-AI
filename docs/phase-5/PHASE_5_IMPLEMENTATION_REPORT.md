@@ -2,8 +2,8 @@
 
 **Branch:** `feat/phase-4-document-intelligence` *(branch switch withheld pending explicit authorization)*
 **Base Commit:** `bc9c4c8e04d29d1ad55455294f8ab033d88ae204`
-**Date:** `2027-01-01 21:20 +05:30`
-**Phase 5 Overall Status:** **`PARTIAL / BLOCKED`** *(implementation & mocked verification **`PASS`**; live Nebius inference **`BLOCKED`** — credentials/billing approval unset; human approvals **`PENDING APPROVAL`**)*
+**Date:** `2027-01-01 22:07 +05:30`
+**Phase 5 Overall Status:** **`BLOCKED`** *(implementation, hardening & mocked verification **`PASS`**; live Nebius inference **`BLOCKED`** — credentials/billing approval unset; human approvals **`PENDING APPROVAL`**; see [PHASE_5_FINAL_ACCEPTANCE_REPORT.md](file:///c:/Users/melapuharika/Downloads/VEER%20AI/docs/phase-5/PHASE_5_FINAL_ACCEPTANCE_REPORT.md))*
 **Preserved Phase 4 Status:** **`CONDITIONAL ACCEPTANCE`** *(NOT full security verification; ClamAV Claim A = `PASS`, Claim B = `PASS`, **Claim C = `NOT VERIFIED`**; formal Phase 4 sign-off = **`PENDING`**)*
 
 ---
@@ -12,8 +12,8 @@
 
 Implemented the real, production-oriented **Nebius Token Factory + NVIDIA Nemotron** backend and frontend integration behind VEER AI's existing `AIProvider` abstraction, preserving all Phase 1–4 security controls and existing tests without introducing mock/fake production responses.
 
-- **Real Provider Adapter:** `NebiusTokenFactoryProvider` in [ai_provider.py](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/app/services/ai_provider.py) using `httpx.AsyncClient` (promoted to runtime dependencies in [pyproject.toml](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/pyproject.toml), already locked at `0.29.0` in `uv.lock`), TLS-only, `follow_redirects=False`, bounded exponential backoff + jitter retries, `Retry-After` handling, strict JSON validation, secret scrubbing, and thread-safe operational metrics.
-- **Healthcare Safety & Prompt-Injection Defense:** Dedicated [ai_safety.py](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/app/services/ai_safety.py) covering all 7 educational assistant modes, bilingual **English (`en`)** and **Telugu (`te`)** guidance/disclaimers, `<UNTRUSTED_DOCUMENT_DATA>` fence tag neutralization, injection detection, English/Telugu emergency symptom escalation (`108` / `911`), output secret scrubbing, and diagnostic/prescribing caution flagging.
+- **Real Provider Adapter:** `NebiusTokenFactoryProvider` in [ai_provider.py](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/app/services/ai_provider.py) using `httpx.AsyncClient` (promoted to runtime dependencies in [pyproject.toml](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/pyproject.toml), locked at `0.29.0` in `uv.lock`), TLS-only, `follow_redirects=False`, streaming bounded reads (`client.stream` + `aiter_bytes`, `Content-Length` fast-fail), `asyncio.CancelledError` tracking, RFC 9110 integer & HTTP-date `Retry-After` parsing, bounded exponential backoff + jitter retries, strict JSON validation, secret scrubbing, and bounded `deque(maxlen=256)` rolling latency/error metrics (**admin-only** on `/api/v1/ai/status`).
+- **Healthcare Safety & Prompt-Injection Defense:** Dedicated [ai_safety.py](file:///c:/Users/melapuharika/Downloads/VEER%20AI/backend/app/services/ai_safety.py) covering all 7 educational assistant modes, bilingual **English (`en`)** and **Telugu (`te`)** guidance/disclaimers, per-request randomized nonce `<UNTRUSTED_DOCUMENT_DATA_{nonce}>` fences, inline/multiline chat-template marker neutralization, NFKC detection copy, expanded EN/TE injection & emergency escalation (`108` / `911`), output secret scrubbing, and risky-output caution flagging.
 - **Backend API Endpoints (31 unique OpenAPI paths; `+2` Phase 5 endpoints):**
   - `GET /api/v1/ai/status` — authenticated, non-sensitive provider/consent/limit readiness.
   - `POST /api/v1/ai/chat` — authenticated, CSRF-protected, rate-limited, consent-gated (`ai_disclaimer`, plus `health_data_notice` when attaching docs or requesting `health_history_summary`), owner-scoped clean-document grounding, data-minimized prompts, strict allowlisted audit telemetry, `Cache-Control: no-store`.
@@ -46,6 +46,9 @@ Implemented the real, production-oriented **Nebius Token Factory + NVIDIA Nemotr
 - `frontend/tests/phase5Assistant.test.tsx`
 - `frontend/tests/e2e/phase5-assistant.spec.ts`
 - `docs/phase-5/PHASE_5_IMPLEMENTATION_REPORT.md`
+- `docs/phase-5/PHASE_5_INITIAL_AUDIT.md`
+- `docs/phase-5/PHASE_5_PRIVACY_COMPLIANCE_EVIDENCE.md`
+- `docs/phase-5/PHASE_5_FINAL_ACCEPTANCE_REPORT.md`
 - `docs/phase-5/PHASE_5_TEST_EVIDENCE.md`
 - `docs/phase-5/PHASE_5_SECURITY_REVIEW.md`
 - `docs/phase-5/PHASE_5_PROVIDER_CONFIGURATION.md`

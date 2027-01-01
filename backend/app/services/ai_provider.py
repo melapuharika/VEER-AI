@@ -15,7 +15,10 @@ import json
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Protocol
 
 import httpx
@@ -34,6 +37,21 @@ logger = get_logger(__name__)
 _RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 _MAX_RETRY_AFTER_SLEEP_SECONDS = 5.0
 _MAX_RESPONSE_BYTES = 512_000
+_LATENCY_WINDOW_SIZE = 256
+_KNOWN_ERROR_CODES = frozenset(
+    {
+        "ai_provider_timeout",
+        "ai_provider_network_error",
+        "ai_provider_rate_limited",
+        "ai_provider_upstream_error",
+        "ai_provider_auth_failed",
+        "ai_provider_model_not_found",
+        "ai_provider_request_rejected",
+        "ai_provider_invalid_response",
+        "ai_provider_cancelled",
+        "ai_provider_error",
+    }
+)
 
 
 def _sanitize_header_value(value: str | None, *, max_len: int = 64) -> str | None:
@@ -44,12 +62,27 @@ def _sanitize_header_value(value: str | None, *, max_len: int = 64) -> str | Non
 
 
 def _parse_retry_after(header_value: str | None, *, default_seconds: int = 10) -> int:
+    """Parse RFC 9110 Retry-After (integer seconds or HTTP-date), bounded to [1, 300]."""
     if not header_value:
         return default_seconds
     stripped = header_value.strip()
     if stripped.isdigit():
         return max(1, min(int(stripped), 300))
-    return default_seconds
+    try:
+        dt = parsedate_to_datetime(stripped)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=UTC)
+        delta = int((dt - datetime.now(UTC)).total_seconds())
+        return max(1, min(delta, 300))
+    except (TypeError, ValueError):
+        return default_seconds
+
+
+def _percentile(sorted_values: list[int], pct: float) -> int | None:
+    if not sorted_values:
+        return None
+    idx = round((len(sorted_values) - 1) * pct)
+    return sorted_values[max(0, min(idx, len(sorted_values) - 1))]
 
 
 def _jitter_multiplier() -> float:
@@ -68,17 +101,24 @@ class AIUsage:
 
 @dataclass(frozen=True)
 class AIMetricsSnapshot:
-    """Non-sensitive in-process operational metrics for the AI provider."""
+    """Non-sensitive bounded in-process operational metrics (per-worker since restart)."""
 
     total_requests: int = 0
     total_successes: int = 0
     total_failures: int = 0
+    total_cancelled: int = 0
     total_retries: int = 0
     total_prompt_tokens: int = 0
     total_completion_tokens: int = 0
     last_latency_ms: int | None = None
+    avg_latency_ms: int | None = None
+    p50_latency_ms: int | None = None
+    p95_latency_ms: int | None = None
+    latency_window_size: int = 0
     last_status: str | None = None
     last_error_code: str | None = None
+    process_started_at: str | None = None
+    error_counts_by_code: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -176,13 +216,17 @@ class NebiusTokenFactoryProvider:
         self._transport = transport
 
         self._lock = threading.Lock()
+        self._process_started_at = datetime.now(UTC).isoformat()
         self._total_requests = 0
         self._total_successes = 0
         self._total_failures = 0
+        self._total_cancelled = 0
         self._total_retries = 0
         self._total_prompt_tokens = 0
         self._total_completion_tokens = 0
         self._last_latency_ms: int | None = None
+        self._latency_window: deque[int] = deque(maxlen=_LATENCY_WINDOW_SIZE)
+        self._error_counts: dict[str, int] = {}
         self._last_status: str | None = None
         self._last_error_code: str | None = None
 
@@ -198,11 +242,14 @@ class NebiusTokenFactoryProvider:
         latency_ms: int,
         usage: AIUsage | None = None,
         error_code: str | None = None,
+        cancelled: bool = False,
     ) -> None:
         with self._lock:
             self._total_requests += 1
             self._total_retries += retries
             self._last_latency_ms = latency_ms
+            if not cancelled:
+                self._latency_window.append(latency_ms)
             if success:
                 self._total_successes += 1
                 self._last_status = "ok"
@@ -210,23 +257,41 @@ class NebiusTokenFactoryProvider:
                 if usage is not None:
                     self._total_prompt_tokens += usage.prompt_tokens or 0
                     self._total_completion_tokens += usage.completion_tokens or 0
+            elif cancelled:
+                self._total_cancelled += 1
+                self._last_status = "cancelled"
+                self._last_error_code = "ai_provider_cancelled"
+                self._error_counts["ai_provider_cancelled"] = (
+                    self._error_counts.get("ai_provider_cancelled", 0) + 1
+                )
             else:
                 self._total_failures += 1
                 self._last_status = "error"
-                self._last_error_code = error_code
+                safe_code = error_code if error_code in _KNOWN_ERROR_CODES else "ai_provider_error"
+                self._last_error_code = safe_code
+                self._error_counts[safe_code] = self._error_counts.get(safe_code, 0) + 1
 
     def _metrics_snapshot(self) -> AIMetricsSnapshot:
         with self._lock:
+            window = sorted(self._latency_window)
+            avg_ms = int(sum(window) / len(window)) if window else None
             return AIMetricsSnapshot(
                 total_requests=self._total_requests,
                 total_successes=self._total_successes,
                 total_failures=self._total_failures,
+                total_cancelled=self._total_cancelled,
                 total_retries=self._total_retries,
                 total_prompt_tokens=self._total_prompt_tokens,
                 total_completion_tokens=self._total_completion_tokens,
                 last_latency_ms=self._last_latency_ms,
+                avg_latency_ms=avg_ms,
+                p50_latency_ms=_percentile(window, 0.50),
+                p95_latency_ms=_percentile(window, 0.95),
+                latency_window_size=len(window),
                 last_status=self._last_status,
                 last_error_code=self._last_error_code,
+                process_started_at=self._process_started_at,
+                error_counts_by_code=dict(self._error_counts),
             )
 
     def _is_configured(self) -> bool:
@@ -248,6 +313,28 @@ class NebiusTokenFactoryProvider:
         if self._api_key and self._api_key in text:
             return text.replace(self._api_key, "[REDACTED]")
         return text
+
+    async def _read_bounded_bytes(self, response: httpx.Response) -> bytes:
+        """Stream upstream body incrementally and abort immediately above _MAX_RESPONSE_BYTES."""
+        content_len = response.headers.get("Content-Length")
+        if (
+            content_len
+            and content_len.strip().isdigit()
+            and int(content_len.strip()) > _MAX_RESPONSE_BYTES
+        ):
+            raise AIProviderError(
+                "AI provider response exceeded maximum permitted size.",
+                code="ai_provider_invalid_response",
+            )
+        buf = bytearray()
+        async for chunk in response.aiter_bytes(chunk_size=16_384):
+            buf.extend(chunk)
+            if len(buf) > _MAX_RESPONSE_BYTES:
+                raise AIProviderError(
+                    "AI provider response exceeded maximum permitted size.",
+                    code="ai_provider_invalid_response",
+                )
+        return bytes(buf)
 
     def _parse_completion(
         self,
@@ -396,11 +483,38 @@ class NebiusTokenFactoryProvider:
         ) as client:
             for attempt in range(self._max_retries + 1):
                 try:
-                    response = await client.post(
+                    async with client.stream(
+                        "POST",
                         self._completions_url,
                         headers=headers,
                         json=body,
+                    ) as response:
+                        status_code = response.status_code
+                        retry_after_header = response.headers.get("Retry-After")
+                        raw_body = b""
+                        oversized_error: AIProviderError | None = None
+                        if status_code == 200:
+                            try:
+                                raw_body = await self._read_bounded_bytes(response)
+                            except AIProviderError as exc:
+                                oversized_error = exc
+                except asyncio.CancelledError:
+                    latency_ms = int((time.monotonic() - started) * 1000)
+                    self._record_outcome(
+                        success=False,
+                        retries=retries_used,
+                        latency_ms=latency_ms,
+                        cancelled=True,
                     )
+                    logger.warning(
+                        "ai_provider_cancelled",
+                        provider="nebius",
+                        model_id=self._model_id,
+                        retry_count=retries_used,
+                        latency_ms=latency_ms,
+                        request_id=safe_rid,
+                    )
+                    raise
                 except httpx.TimeoutException as exc:
                     last_error = AIProviderTimeoutError()
                     if attempt < self._max_retries:
@@ -474,11 +588,13 @@ class NebiusTokenFactoryProvider:
                     )
                     raise last_error from exc
 
-                if response.status_code == 200:
+                if status_code == 200:
                     latency_ms = int((time.monotonic() - started) * 1000)
                     try:
+                        if oversized_error is not None:
+                            raise oversized_error
                         parsed = self._parse_completion(
-                            response.content,
+                            raw_body,
                             latency_ms=latency_ms,
                             retries=retries_used,
                         )
@@ -522,20 +638,20 @@ class NebiusTokenFactoryProvider:
                     )
                     return parsed
 
-                if response.status_code in _RETRYABLE_STATUS_CODES:
-                    retry_after = _parse_retry_after(response.headers.get("Retry-After"))
+                if status_code in _RETRYABLE_STATUS_CODES:
+                    retry_after = _parse_retry_after(retry_after_header)
                     if attempt < self._max_retries:
                         retries_used += 1
                         backoff = self._retry_base_delay_seconds * (2**attempt)
                         delay = min(
-                            max(backoff, float(retry_after) if response.status_code == 429 else 0.0)
+                            max(backoff, float(retry_after) if status_code == 429 else 0.0)
                             * _jitter_multiplier(),
                             _MAX_RETRY_AFTER_SLEEP_SECONDS,
                         )
                         logger.warning(
                             "ai_provider_retry",
                             provider="nebius",
-                            status_code=response.status_code,
+                            status_code=status_code,
                             attempt=attempt + 1,
                             request_id=safe_rid,
                         )
@@ -543,7 +659,7 @@ class NebiusTokenFactoryProvider:
                         continue
                     latency_ms = int((time.monotonic() - started) * 1000)
                     err: AIProviderRateLimitError | AIProviderError
-                    if response.status_code == 429:
+                    if status_code == 429:
                         err = AIProviderRateLimitError(retry_after_seconds=retry_after)
                     else:
                         err = AIProviderError(
@@ -561,7 +677,7 @@ class NebiusTokenFactoryProvider:
                         "ai_provider_failed",
                         provider="nebius",
                         model_id=self._model_id,
-                        status_code=response.status_code,
+                        status_code=status_code,
                         error_code=err.code,
                         retry_count=retries_used,
                         latency_ms=latency_ms,
@@ -569,9 +685,9 @@ class NebiusTokenFactoryProvider:
                     )
                     raise err
 
-                # Non-retryable 4xx/other error: fail immediately without retrying.
+                # Non-retryable 4xx/3xx redirect/other error: fail immediately without retrying.
                 latency_ms = int((time.monotonic() - started) * 1000)
-                mapped = self._map_non_retryable_status(response.status_code)
+                mapped = self._map_non_retryable_status(status_code)
                 self._record_outcome(
                     success=False,
                     retries=retries_used,
@@ -582,7 +698,7 @@ class NebiusTokenFactoryProvider:
                     "ai_provider_failed",
                     provider="nebius",
                     model_id=self._model_id,
-                    status_code=response.status_code,
+                    status_code=status_code,
                     error_code=mapped.code,
                     retry_count=retries_used,
                     latency_ms=latency_ms,

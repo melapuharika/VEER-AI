@@ -90,19 +90,27 @@ class AIAssistantService:
         reason = (
             "Connected to Nebius Token Factory backend proxy." if available else _DISABLED_REASON
         )
+        # Expose operational aggregate metrics ONLY to admin role (prevents cross-user leakage).
         metrics_resp: AIMetricsResponse | None = None
-        if provider_status.metrics is not None:
+        if current_user.role == "admin" and provider_status.metrics is not None:
             m = provider_status.metrics
             metrics_resp = AIMetricsResponse(
                 total_requests=m.total_requests,
                 total_successes=m.total_successes,
                 total_failures=m.total_failures,
+                total_cancelled=m.total_cancelled,
                 total_retries=m.total_retries,
                 total_prompt_tokens=m.total_prompt_tokens,
                 total_completion_tokens=m.total_completion_tokens,
                 last_latency_ms=m.last_latency_ms,
+                avg_latency_ms=m.avg_latency_ms,
+                p50_latency_ms=m.p50_latency_ms,
+                p95_latency_ms=m.p95_latency_ms,
+                latency_window_size=m.latency_window_size,
                 last_status=m.last_status,
                 last_error_code=m.last_error_code,
+                process_started_at=m.process_started_at,
+                error_counts_by_code=dict(m.error_counts_by_code),
             )
 
         return AIStatusResponse(
