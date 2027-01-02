@@ -269,6 +269,7 @@ describe('Phase 3 frontend backend API integrations', () => {
   it('filters consent history, creates/deletes data export, and deactivates account without calling logout', async () => {
     const user = userEvent.setup();
     const calls: string[] = [];
+    let deactivateBody: unknown = null;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -313,6 +314,7 @@ describe('Phase 3 frontend backend API integrations', () => {
         return jsonResponse({ message: 'Data export deleted.' });
       }
       if (url.endsWith('/users/me/deactivate') && method === 'POST') {
+        deactivateBody = JSON.parse(String(init?.body));
         return jsonResponse({ message: 'Account deactivated and all active sessions revoked.' });
       }
       return jsonResponse({}, 404);
@@ -342,6 +344,11 @@ describe('Phase 3 frontend backend API integrations', () => {
     await user.click(screen.getByRole('button', { name: /^deactivate account$/i }));
 
     expect(await screen.findByRole('heading', { name: /public landing/i })).toBeInTheDocument();
+    expect(deactivateBody).toEqual({
+      current_password: 'ValidPass!2026#',
+      confirm: true,
+      reason: 'user_requested',
+    });
     expect(calls.some((c) => c.endsWith('/auth/logout'))).toBe(false);
   });
 });
