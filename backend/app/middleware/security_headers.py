@@ -36,7 +36,11 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Cross-Origin-Resource-Policy"] = "same-site"
 
-        if path.startswith("/api/v1/auth") or path.startswith("/api/v1/users"):
+        if (
+            path.startswith("/api/v1/auth")
+            or path.startswith("/api/v1/users")
+            or path.startswith("/api/v1/ai")
+        ):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
 

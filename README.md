@@ -4,11 +4,11 @@
 
 > **Safety Boundary:** VEER AI is **not** an autonomous diagnostic system, does **not** replace licensed medical professionals, does **not** prescribe medication, and does **not** fabricate medical information.
 >
-> **Current Phase:** **Phase 1 — Engineering Foundation.** Clinical document uploads, historical health timelines, and live Nebius + NVIDIA AI inference are intentionally deferred to subsequent phases.
+> **Current Phase:** **Phase 4 — Document Intelligence Foundation (`feat/phase-4-document-intelligence`, CONDITIONALLY ACCEPTED pending live external runtimes).** Adds consent-gated document uploads, magic-byte validation, fail-closed quarantine & malware scanning (`ClamAV` TCP/CLI adapters), opt-in `Tesseract` OCR adapter, optional S3-compatible encrypted storage adapter (`AWS S3`/`MinIO`), bounded atomic-lease worker, Alembic migrations `0005`–`0006`, and real `DocumentsPage` integration. Live Nebius + NVIDIA AI inference remains deferred to Phase 5+.
 
 ## Technology Stack
 
-- **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, React Router v7
+- **Frontend:** React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, React Router v7, `lucide-react`, `@axe-core/playwright`
 - **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, Argon2id (`argon2-cffi`), `structlog`
 - **Database:** PostgreSQL 16 (`psycopg` v3 driver)
 - **Infrastructure:** Docker, Docker Compose, unprivileged Nginx reverse proxy, GitHub Actions CI
@@ -40,6 +40,12 @@ Key documentation:
 - [Testing Strategy](docs/testing/TESTING_STRATEGY.md)
 - [Hackathon Compliance Readiness](docs/hackathon/HACKATHON_COMPLIANCE.md)
 - [Planned Nebius + NVIDIA Architecture](docs/hackathon/NEBIUS_NVIDIA_ARCHITECTURE.md)
+- [Phase 3 Final Acceptance Matrix](docs/phase-3/PHASE_3_FINAL_ACCEPTANCE_MATRIX.md)
+- [Phase 3 API Inventory](docs/phase-3/PHASE_3_API_INVENTORY.md)
+- [Phase 3 Independent Audit](docs/phase-3/PHASE_3_FINAL_INDEPENDENT_AUDIT.md)
+- [Phase 4 Final Acceptance Matrix](docs/phase-4/PHASE_4_FINAL_ACCEPTANCE_MATRIX.md)
+- [Phase 4 API Inventory](docs/phase-4/PHASE_4_API_INVENTORY.md)
+- [Phase 4 Independent Audit](docs/phase-4/PHASE_4_INDEPENDENT_AUDIT.md)
 
 ## Prerequisites
 

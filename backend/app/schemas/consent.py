@@ -35,3 +35,13 @@ class ConsentResponse(BaseModel):
     granted: bool
     source: str
     recorded_at: datetime
+
+
+class ConsentHistoryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ConsentResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int

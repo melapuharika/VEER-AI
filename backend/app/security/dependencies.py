@@ -28,8 +28,13 @@ from app.models.user import User
 from app.security.csrf import verify_session_bound_csrf
 from app.security.password import PasswordService
 from app.security.session import hash_ip_address, sanitize_user_agent
+from app.services.ai_provider import AIProvider
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.document_storage import DocumentStorage
+from app.services.email_service import EmailSender
+from app.services.malware_scanner import MalwareScanner
+from app.services.ocr_provider import OCRProvider
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,31 @@ def get_password_service(request: Request) -> PasswordService:
 def get_rate_limiter(request: Request) -> RateLimiter:
     limiter: RateLimiter = request.app.state.rate_limiter
     return limiter
+
+
+def get_ai_provider(request: Request) -> AIProvider:
+    provider: AIProvider = request.app.state.ai_provider
+    return provider
+
+
+def get_email_sender(request: Request) -> EmailSender:
+    sender: EmailSender = request.app.state.email_sender
+    return sender
+
+
+def get_document_storage(request: Request) -> DocumentStorage:
+    storage: DocumentStorage = request.app.state.document_storage
+    return storage
+
+
+def get_malware_scanner(request: Request) -> MalwareScanner:
+    scanner: MalwareScanner = request.app.state.malware_scanner
+    return scanner
+
+
+def get_ocr_provider(request: Request) -> OCRProvider:
+    provider: OCRProvider = request.app.state.ocr_provider
+    return provider
 
 
 def get_client_ip(request: Request, settings: Settings) -> str | None:

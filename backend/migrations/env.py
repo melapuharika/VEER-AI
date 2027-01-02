@@ -9,6 +9,7 @@ import app.models  # noqa: F401 - register all ORM tables on Base.metadata
 from alembic import context
 from app.core.config import get_settings
 from app.database.base import Base
+from app.database.migrations import ensure_alembic_version_column
 from sqlalchemy import engine_from_config, pool
 
 config = context.config
@@ -64,6 +65,7 @@ def run_migrations_online() -> None:
         )
 
         with context.begin_transaction():
+            ensure_alembic_version_column(connection)
             context.run_migrations()
 
 

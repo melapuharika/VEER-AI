@@ -14,13 +14,17 @@ from app.core.config import Settings, get_settings
 from app.core.constants import API_V1_PREFIX, CSRF_HEADER_NAME, REQUEST_ID_HEADER_NAME
 from app.core.error_handlers import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
-from app.core.rate_limit import InMemorySlidingWindowRateLimiter, RateLimiter
+from app.core.rate_limit import RateLimiter, build_rate_limiter
 from app.database.session import build_engine, build_session_factory
 from app.middleware.access_log import AccessLogMiddleware
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.security.password import PasswordService
-from app.services.ai_provider import AIProvider, DisabledAIProvider
+from app.services.ai_provider import AIProvider, build_ai_provider
+from app.services.document_storage import DocumentStorage, build_document_storage
+from app.services.email_service import EmailSender, UnconfiguredEmailSender
+from app.services.malware_scanner import MalwareScanner, build_malware_scanner
+from app.services.ocr_provider import OCRProvider, build_ocr_provider
 
 logger = get_logger(__name__)
 
@@ -30,6 +34,10 @@ def create_app(
     *,
     rate_limiter: RateLimiter | None = None,
     ai_provider: AIProvider | None = None,
+    email_sender: EmailSender | None = None,
+    document_storage: DocumentStorage | None = None,
+    malware_scanner: MalwareScanner | None = None,
+    ocr_provider: OCRProvider | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI application instance."""
     resolved_settings = settings or get_settings()
@@ -41,8 +49,12 @@ def create_app(
     engine = build_engine(resolved_settings)
     session_factory = build_session_factory(engine)
     password_service = PasswordService(resolved_settings)
-    resolved_limiter = rate_limiter or InMemorySlidingWindowRateLimiter()
-    resolved_ai_provider = ai_provider or DisabledAIProvider()
+    resolved_limiter = rate_limiter or build_rate_limiter(resolved_settings)
+    resolved_ai_provider = ai_provider or build_ai_provider(resolved_settings)
+    resolved_email_sender = email_sender or UnconfiguredEmailSender()
+    resolved_storage = document_storage or build_document_storage(resolved_settings)
+    resolved_scanner = malware_scanner or build_malware_scanner(resolved_settings)
+    resolved_ocr = ocr_provider or build_ocr_provider(resolved_settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -81,6 +93,10 @@ def create_app(
     app.state.password_service = password_service
     app.state.rate_limiter = resolved_limiter
     app.state.ai_provider = resolved_ai_provider
+    app.state.email_sender = resolved_email_sender
+    app.state.document_storage = resolved_storage
+    app.state.malware_scanner = resolved_scanner
+    app.state.ocr_provider = resolved_ocr
 
     # Middleware runs LIFO (last added wraps outermost).
     # Order from outermost to innermost:
@@ -95,6 +111,7 @@ def create_app(
             "Accept",
             CSRF_HEADER_NAME,
             REQUEST_ID_HEADER_NAME,
+            "X-Document-Filename",
         ],
         expose_headers=[REQUEST_ID_HEADER_NAME, "Retry-After"],
     )

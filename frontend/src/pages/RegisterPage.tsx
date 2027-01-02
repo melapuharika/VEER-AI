@@ -1,11 +1,19 @@
+import { Check, Circle } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert } from '../components/Alert';
-import { Button } from '../components/Button';
-import { Card } from '../components/Card';
-import { Input } from '../components/Input';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  FormError,
+  Input,
+  PasswordInput,
+  useToast,
+} from '../components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { ApiError } from '../services/apiClient';
+import { CURRENT_POLICY_VERSION } from '../utils/constants';
 import {
   getPasswordRules,
   validateEmail,
@@ -14,6 +22,7 @@ import {
 
 export function RegisterPage() {
   const { register } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [displayName, setDisplayName] = useState('');
@@ -71,6 +80,11 @@ export function RegisterPage() {
         accept_privacy: acceptPrivacy,
         acknowledge_ai_disclaimer: acknowledgeAi,
       });
+      showToast({
+        title: 'Account created',
+        description: 'Your workspace and initial consent records are ready.',
+        variant: 'success',
+      });
       navigate('/dashboard', { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
@@ -85,13 +99,13 @@ export function RegisterPage() {
   };
 
   return (
-    <Card className="space-y-6">
+    <Card padding="lg" elevated className="space-y-6">
       <div className="space-y-1.5">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--color-navy-900)]">
           Create your VEER AI account
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Phase 1 accounts store only basic identity and consent preferences — no medical records.
+          Phase 2 accounts store only basic identity and consent preferences — zero medical records.
         </p>
       </div>
 
@@ -133,9 +147,8 @@ export function RegisterPage() {
         />
 
         <div className="space-y-2">
-          <Input
+          <PasswordInput
             label="Password"
-            type="password"
             name="password"
             autoComplete="new-password"
             value={password}
@@ -146,26 +159,32 @@ export function RegisterPage() {
             error={errors.password || null}
             required
           />
-          <ul className="space-y-1 text-xs text-[var(--color-text-muted)]" aria-label="Password rules">
+          <ul
+            aria-label="Password rules"
+            className="space-y-1 list-none p-0 m-0 text-xs text-[var(--color-text-muted)]"
+          >
             {passwordRules.map((rule) => (
               <li
                 key={rule.id}
                 className={
-                  rule.satisfied ? 'text-[var(--color-status-success-text)]' : undefined
+                  rule.satisfied
+                    ? 'flex items-center gap-1.5 text-[var(--color-success-text)]'
+                    : 'flex items-center gap-1.5'
                 }
               >
-                <span aria-hidden="true" className="mr-1.5">
-                  {rule.satisfied ? '✓' : '○'}
-                </span>
-                {rule.label}
+                {rule.satisfied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Circle className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
+                )}
+                <span>{rule.label}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <Input
+        <PasswordInput
           label="Confirm password"
-          type="password"
           name="confirmPassword"
           autoComplete="new-password"
           value={confirmPassword}
@@ -179,61 +198,69 @@ export function RegisterPage() {
           required
         />
 
-        <fieldset className="space-y-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5">
-          <legend className="px-1 text-xs font-semibold text-[var(--color-text-primary)]">
+        <fieldset className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-muted)] p-4">
+          <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-navy-900)]">
             Required acknowledgements
           </legend>
 
-          <label className="flex items-start gap-2.5 text-xs text-[var(--color-text-secondary)]">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-brand-primary)]"
-              checked={acceptTerms}
-              onChange={(e) => {
-                setAcceptTerms(e.target.checked);
-                if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
-              }}
-            />
-            <span>I agree to the VEER AI Terms of Service (v1.0.0).</span>
-          </label>
+          <Checkbox
+            checked={acceptTerms}
+            onChange={(e) => {
+              setAcceptTerms(e.target.checked);
+              if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
+            }}
+            label={
+              <span className="text-xs text-[var(--color-text-secondary)]">
+                I agree to the{' '}
+                <Link
+                  to="/terms"
+                  className="font-medium text-[var(--color-brand-primary)] hover:underline"
+                >
+                  Terms of Service
+                </Link>{' '}
+                (v{CURRENT_POLICY_VERSION}).
+              </span>
+            }
+          />
 
-          <label className="flex items-start gap-2.5 text-xs text-[var(--color-text-secondary)]">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-brand-primary)]"
-              checked={acceptPrivacy}
-              onChange={(e) => {
-                setAcceptPrivacy(e.target.checked);
-                if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
-              }}
-            />
-            <span>I acknowledge the Privacy Policy (v1.0.0).</span>
-          </label>
+          <Checkbox
+            checked={acceptPrivacy}
+            onChange={(e) => {
+              setAcceptPrivacy(e.target.checked);
+              if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
+            }}
+            label={
+              <span className="text-xs text-[var(--color-text-secondary)]">
+                I acknowledge the{' '}
+                <Link
+                  to="/privacy"
+                  className="font-medium text-[var(--color-brand-primary)] hover:underline"
+                >
+                  Privacy Policy
+                </Link>{' '}
+                (v{CURRENT_POLICY_VERSION}).
+              </span>
+            }
+          />
 
-          <label className="flex items-start gap-2.5 text-xs text-[var(--color-text-secondary)]">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 rounded border-[var(--color-border-strong)] accent-[var(--color-brand-primary)]"
-              checked={acknowledgeAi}
-              onChange={(e) => {
-                setAcknowledgeAi(e.target.checked);
-                if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
-              }}
-            />
-            <span>
-              I understand VEER AI is not an autonomous diagnostic system and does not replace
-              licensed medical professionals.
-            </span>
-          </label>
+          <Checkbox
+            checked={acknowledgeAi}
+            onChange={(e) => {
+              setAcknowledgeAi(e.target.checked);
+              if (errors.consents) setErrors((prev) => ({ ...prev, consents: '' }));
+            }}
+            label={
+              <span className="text-xs text-[var(--color-text-secondary)]">
+                I understand VEER AI is not an autonomous diagnostic system and does not replace
+                licensed medical professionals.
+              </span>
+            }
+          />
 
-          {errors.consents && (
-            <p role="alert" className="text-xs font-medium text-[#b91c1c]">
-              {errors.consents}
-            </p>
-          )}
+          <FormError message={errors.consents} />
         </fieldset>
 
-        <Button type="submit" fullWidth size="lg" loading={submitting}>
+        <Button type="submit" variant="navy" fullWidth size="lg" loading={submitting}>
           Create account
         </Button>
       </form>
@@ -242,7 +269,7 @@ export function RegisterPage() {
         Already have an account?{' '}
         <Link
           to="/login"
-          className="font-medium text-[var(--color-brand-primary)] hover:underline"
+          className="font-semibold text-[var(--color-brand-primary)] hover:underline"
         >
           Sign in
         </Link>

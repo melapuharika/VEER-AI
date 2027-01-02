@@ -7,6 +7,7 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const CSRF_HEADER = 'X-CSRF-Token';
 
 let cachedCsrfToken: string | null = null;
+let unauthorizedHandler: (() => void) | null = null;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -30,6 +31,14 @@ export function setCsrfToken(token: string | null): void {
 
 export function getCsrfTokenFromMemory(): string | null {
   return cachedCsrfToken;
+}
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+export function notifyUnauthorized(): void {
+  unauthorizedHandler?.();
 }
 
 function readCookie(name: string): string | null {
@@ -89,6 +98,7 @@ export interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   skipCsrf?: boolean;
+  skipUnauthorizedHandler?: boolean;
 }
 
 export async function apiRequest<T>(
@@ -118,7 +128,17 @@ export async function apiRequest<T>(
   });
 
   if (!response.ok) {
-    throw await parseError(response);
+    const parsed = await parseError(response);
+    if (
+      parsed.status === 401 &&
+      !options.skipUnauthorizedHandler &&
+      path !== '/auth/login' &&
+      path !== '/auth/register' &&
+      path !== '/auth/me'
+    ) {
+      unauthorizedHandler?.();
+    }
+    throw parsed;
   }
 
   if (response.status === 204) {

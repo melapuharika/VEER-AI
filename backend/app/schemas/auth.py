@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -70,3 +71,74 @@ class AuthSessionResponse(BaseModel):
     user: UserResponse
     csrf_token: str
     session_expires_at: datetime
+
+
+class SessionSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: uuid.UUID
+    is_current: bool
+    user_agent: str | None = None
+    created_at: datetime
+    last_seen_at: datetime
+    expires_at: datetime
+    idle_expires_at: datetime
+    revoked_at: datetime | None = None
+    revocation_reason: str | None = None
+
+
+class SessionListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SessionSummaryResponse]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+
+
+class RevokeSessionsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revoked_count: int
+    message: str
+
+
+class ChangePasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
+
+
+class EmailVerificationRequestResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    already_verified: bool
+    delivered: bool
+    provider: str
+    message: str
+
+
+class TokenConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=256)
+
+
+class PasswordResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailStr = Field(max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def _normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=20, max_length=256)
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)

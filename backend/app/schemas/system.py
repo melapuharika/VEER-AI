@@ -22,7 +22,7 @@ class ReadinessChecks(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     database: Literal["ok", "unavailable"]
-    ai_provider: Literal["disabled_phase_1"]
+    ai_provider: Literal["disabled_phase_1", "configured_nebius", "misconfigured"]
 
 
 class ReadinessResponse(BaseModel):

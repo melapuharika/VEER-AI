@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -10,26 +11,42 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.constants import (
+    AUDIT_AUTH_EMAIL_VERIFIED,
+    AUDIT_AUTH_EMAIL_VERIFY_REQUESTED,
     AUDIT_AUTH_LOGIN,
     AUDIT_AUTH_LOGOUT,
+    AUDIT_AUTH_PASSWORD_CHANGED,
+    AUDIT_AUTH_PASSWORD_RESET_COMPLETED,
+    AUDIT_AUTH_PASSWORD_RESET_REQUESTED,
     AUDIT_AUTH_REGISTER,
+    AUDIT_AUTH_SESSION_REVOKED,
+    AUDIT_AUTH_SESSIONS_REVOKED_OTHERS,
     CURRENT_POLICY_VERSION,
 )
-from app.core.exceptions import AppError, AuthenticationError, ConflictError
+from app.core.exceptions import (
+    AppError,
+    AuthenticationError,
+    ConflictError,
+    NotFoundError,
+    ValidationAppError,
+)
 from app.database.base import utc_now
 from app.models.session import UserSession
 from app.models.user import User
 from app.repositories.consent_repo import ConsentRepository
 from app.repositories.session_repo import SessionRepository
 from app.repositories.user_repo import UserRepository
+from app.repositories.verification_token_repo import VerificationTokenRepository
 from app.security.csrf import issue_csrf_token
-from app.security.password import PasswordService
+from app.security.password import PasswordService, validate_password_policy
 from app.security.session import (
     generate_opaque_token,
     hash_csrf_token,
     hash_session_token,
+    hash_verification_token,
 )
 from app.services.audit_service import AuditService
+from app.services.email_service import EmailDeliveryResult, EmailMessage, EmailSender
 
 
 @dataclass(frozen=True)
@@ -56,6 +73,7 @@ class AuthService:
         self._users = UserRepository(db)
         self._sessions = SessionRepository(db)
         self._consents = ConsentRepository(db)
+        self._tokens = VerificationTokenRepository(db)
         self._audit = AuditService(db)
 
     def _create_session_for_user(
@@ -327,5 +345,340 @@ class AuthService:
             ip_address_hash=ip_address_hash,
             user_agent=user_agent,
             metadata={"reason": "user_logout"},
+        )
+        self._db.commit()
+
+    def list_sessions(
+        self,
+        *,
+        user_id: uuid.UUID,
+        include_revoked: bool = False,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[UserSession], int]:
+        offset = (page - 1) * page_size
+        return self._sessions.list_for_user(
+            user_id,
+            now=utc_now(),
+            include_revoked=include_revoked,
+            offset=offset,
+            limit=page_size,
+        )
+
+    def revoke_session_by_id(
+        self,
+        *,
+        current_session: UserSession,
+        target_session_id: uuid.UUID,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> bool:
+        """Revoke a session owned by the caller. Returns True if caller revoked itself."""
+        target = self._sessions.get_by_id_for_user(target_session_id, current_session.user_id)
+        if target is None:
+            # Return 404 for both nonexistent and cross-user IDs to prevent enumeration.
+            raise NotFoundError("Session was not found.")
+
+        is_current = target.id == current_session.id
+        if target.revoked_at is None:
+            now = utc_now()
+            self._sessions.revoke(target, when=now, reason="user_revoked_session")
+            self._audit.record(
+                event_type=AUDIT_AUTH_SESSION_REVOKED,
+                outcome="success",
+                user_id=current_session.user_id,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={
+                    "target_session_id": str(target.id),
+                    "revoked_current": is_current,
+                },
+            )
+            self._db.commit()
+        return is_current
+
+    def revoke_other_sessions(
+        self,
+        *,
+        current_session: UserSession,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> int:
+        now = utc_now()
+        revoked_count = self._sessions.revoke_others_for_user(
+            current_session.user_id,
+            keep_session_id=current_session.id,
+            when=now,
+            reason="user_revoked_other_sessions",
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_SESSIONS_REVOKED_OTHERS,
+            outcome="success",
+            user_id=current_session.user_id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={"revoked_count": revoked_count},
+        )
+        self._db.commit()
+        return revoked_count
+
+    def change_password(
+        self,
+        *,
+        current_session: UserSession,
+        current_password: str,
+        new_password: str,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> int:
+        """Verify current password, rehash, and revoke all other active sessions."""
+        user = self._users.get_by_id(current_session.user_id)
+        if user is None or not user.is_active:
+            raise AuthenticationError("Account is inactive or unavailable.")
+
+        if not self._password_service.verify_password(current_password, user.password_hash):
+            self._audit.record_and_commit(
+                event_type=AUDIT_AUTH_PASSWORD_CHANGED,
+                outcome="failure",
+                user_id=user.id,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={"reason": "invalid_current_password"},
+            )
+            raise AuthenticationError("Current password is incorrect.", code="invalid_credentials")
+
+        if new_password == current_password:
+            raise ValidationAppError("New password must differ from the current password.")
+
+        policy_errors = validate_password_policy(new_password, email=user.email)
+        if policy_errors:
+            raise ValidationAppError(policy_errors[0])
+
+        now = utc_now()
+        self._users.update_password_hash(user, self._password_service.hash_password(new_password))
+        revoked_count = self._sessions.revoke_others_for_user(
+            user.id,
+            keep_session_id=current_session.id,
+            when=now,
+            reason="password_changed",
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_PASSWORD_CHANGED,
+            outcome="success",
+            user_id=user.id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={"revoked_count": revoked_count},
+        )
+        self._db.commit()
+        return revoked_count
+
+    def request_email_verification(
+        self,
+        *,
+        user: User,
+        email_sender: EmailSender,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> tuple[bool, EmailDeliveryResult | None]:
+        """Issue a hashed 24h verification token and dispatch via configured EmailSender."""
+        if user.is_verified:
+            return True, None
+
+        now = utc_now()
+        raw_token = generate_opaque_token(32)
+        token_hash = hash_verification_token(self._settings, raw_token, purpose="email_verify")
+        self._tokens.invalidate_active(user.id, purpose="email_verify", when=now)
+        self._tokens.create(
+            user_id=user.id,
+            token_hash=token_hash,
+            purpose="email_verify",
+            expires_at=now + timedelta(seconds=self._settings.email_verify_ttl_seconds),
+        )
+        delivery = email_sender.send(
+            EmailMessage(
+                to_email=user.email,
+                subject="Verify your VEER AI email address",
+                body_text="Use your single-use verification token inside VEER AI to verify.",
+                purpose="email_verify",
+                raw_token=raw_token,
+            )
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_EMAIL_VERIFY_REQUESTED,
+            outcome="success",
+            user_id=user.id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={
+                "email_delivered": delivery.delivered,
+                "email_provider": delivery.provider,
+            },
+        )
+        self._db.commit()
+        return False, delivery
+
+    def confirm_email_verification(
+        self,
+        *,
+        raw_token: str,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> None:
+        now = utc_now()
+        token_hash = hash_verification_token(self._settings, raw_token, purpose="email_verify")
+        consumed = self._tokens.consume_atomically(
+            token_hash=token_hash,
+            purpose="email_verify",
+            now=now,
+        )
+        if consumed is None:
+            self._audit.record_and_commit(
+                event_type=AUDIT_AUTH_EMAIL_VERIFIED,
+                outcome="failure",
+                user_id=None,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={"reason": "invalid_or_expired_token"},
+            )
+            raise ValidationAppError("Verification token is invalid, expired, or already used.")
+
+        user = self._users.get_by_id(consumed.user_id)
+        if user is None or not user.is_active:
+            raise ValidationAppError("Verification token is invalid, expired, or already used.")
+
+        user.is_verified = True
+        self._audit.record(
+            event_type=AUDIT_AUTH_EMAIL_VERIFIED,
+            outcome="success",
+            user_id=user.id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+        )
+        self._db.commit()
+
+    def request_password_reset(
+        self,
+        *,
+        email: str,
+        email_sender: EmailSender,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> None:
+        """Issue hashed reset token for active account while resisting enumeration."""
+        normalized = email.strip().lower()
+        user = self._users.get_by_email(normalized)
+        if user is None or not user.is_active:
+            # Do not reveal account existence or status.
+            self._audit.record_and_commit(
+                event_type=AUDIT_AUTH_PASSWORD_RESET_REQUESTED,
+                outcome="success",
+                user_id=None,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={"reason": "processed_generic"},
+            )
+            return
+
+        now = utc_now()
+        raw_token = generate_opaque_token(32)
+        token_hash = hash_verification_token(self._settings, raw_token, purpose="password_reset")
+        self._tokens.invalidate_active(user.id, purpose="password_reset", when=now)
+        self._tokens.create(
+            user_id=user.id,
+            token_hash=token_hash,
+            purpose="password_reset",
+            expires_at=now + timedelta(seconds=self._settings.password_reset_ttl_seconds),
+        )
+        delivery = email_sender.send(
+            EmailMessage(
+                to_email=user.email,
+                subject="Reset your VEER AI password",
+                body_text="Use your single-use password reset token inside VEER AI.",
+                purpose="password_reset",
+                raw_token=raw_token,
+            )
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_PASSWORD_RESET_REQUESTED,
+            outcome="success",
+            user_id=user.id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={
+                "email_delivered": delivery.delivered,
+                "email_provider": delivery.provider,
+            },
+        )
+        self._db.commit()
+
+    def confirm_password_reset(
+        self,
+        *,
+        raw_token: str,
+        new_password: str,
+        request_id: str | None,
+        ip_address_hash: str | None,
+        user_agent: str | None,
+    ) -> None:
+        now = utc_now()
+        token_hash = hash_verification_token(self._settings, raw_token, purpose="password_reset")
+        consumed = self._tokens.consume_atomically(
+            token_hash=token_hash,
+            purpose="password_reset",
+            now=now,
+        )
+        if consumed is None:
+            self._audit.record_and_commit(
+                event_type=AUDIT_AUTH_PASSWORD_RESET_COMPLETED,
+                outcome="failure",
+                user_id=None,
+                request_id=request_id,
+                ip_address_hash=ip_address_hash,
+                user_agent=user_agent,
+                metadata={"reason": "invalid_or_expired_token"},
+            )
+            raise ValidationAppError("Password reset token is invalid, expired, or already used.")
+
+        user = self._users.get_by_id(consumed.user_id)
+        if user is None or not user.is_active:
+            raise ValidationAppError("Password reset token is invalid, expired, or already used.")
+
+        policy_errors = validate_password_policy(new_password, email=user.email)
+        if policy_errors:
+            # Roll back consumption so user can retry with a compliant password?
+            # Safer security posture: keep token single-use or validate format cleanly.
+            self._db.rollback()
+            raise ValidationAppError(policy_errors[0])
+
+        self._users.update_password_hash(user, self._password_service.hash_password(new_password))
+        revoked_count = self._sessions.revoke_all_for_user(
+            user.id,
+            when=now,
+            reason="password_reset",
+        )
+        self._audit.record(
+            event_type=AUDIT_AUTH_PASSWORD_RESET_COMPLETED,
+            outcome="success",
+            user_id=user.id,
+            request_id=request_id,
+            ip_address_hash=ip_address_hash,
+            user_agent=user_agent,
+            metadata={"revoked_count": revoked_count},
         )
         self._db.commit()
