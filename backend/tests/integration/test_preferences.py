@@ -122,7 +122,10 @@ def test_migration_0002_preserves_existing_user(database_url: str) -> None:
         assert "user_preferences" in inspect(engine).get_table_names()
 
         with engine.connect() as conn:
-            row = conn.execute(text("SELECT email FROM users")).fetchone()
+            row = conn.execute(
+                text("SELECT email FROM users WHERE id = :id"),
+                {"id": "00000000-0000-0000-0000-000000000001"},
+            ).fetchone()
             assert row is not None and row[0] == "legacy@example.com"
 
         command.downgrade(cfg, "0001_initial_foundation")
